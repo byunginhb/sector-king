@@ -12,7 +12,7 @@ import type { ApiResponse } from "@/types";
 
 const copy = {
   preparing: { label: "접수 준비 중", action: "대진 살펴보기", description: "거래 일정과 기준 가격을 확인한 대진부터 접수합니다." },
-  open: { label: "선택 접수 중", action: "선택하러 가기", description: "비교 기간 동안 더 강할 섹터를 골라보세요." },
+  open: { label: "선택 접수 중", action: "선택하러 가기", description: "두 섹터의 최근 흐름을 보고 선택할 수 있습니다." },
   closed: { label: "접수 마감", action: "진행 상황 보기", description: "선택이 마감됐습니다. 확정된 결과를 기다리고 있습니다." },
   settled: { label: "결과 확정", action: "결과 확인하기", description: "비교가 끝났습니다. 확정 결과와 내 기록을 확인하세요." },
 };
@@ -50,7 +50,7 @@ export function WeeklyMatchHome() {
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting && !impressionSent.current) {
         impressionSent.current = true;
-        trackEvent("view_promotion", { promotion_name: "weekly_match", placement: "home_card" });
+        trackEvent("view_promotion", { promotion_name: "weekly_match", placement: "sectors_index" });
       }
     });
     observer.observe(card.current);
@@ -91,7 +91,7 @@ export function WeeklyMatchHome() {
         <Button variant="outline" className="min-h-11 w-full shrink-0 sm:w-auto" onClick={() => query.refetch()}>다시 불러오기</Button>
       ) : !query.isPending && (
         <Button asChild className="min-h-11 w-full shrink-0 sm:w-auto">
-          <Link href="/weekly-match" onClick={() => trackEvent("select_content", { content_type: "weekly_match", placement: "home_card" })}>
+          <Link href="/weekly-match" onClick={() => trackEvent("select_content", { content_type: "weekly_match", placement: "sectors_index" })}>
             {currentCopy.action}<ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
         </Button>

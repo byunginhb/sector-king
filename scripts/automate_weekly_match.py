@@ -26,6 +26,14 @@ def next_round(settings, template, now):
     monday = max(first, monday)
     base, end = monday - timedelta(days=3), monday + timedelta(days=4)
     document = {"enabled": True, "automatic": True, "round": copy.deepcopy(template["round"])}
+    rotation = settings.get("rotation")
+    if rotation:
+        start = date.fromisoformat(rotation["firstMonday"])
+        if start.weekday() != 0 or start < first:
+            raise ValueError("Match rotation must start on a scheduled Monday")
+        if monday >= start and (monday - start).days // 7 % 2 == 0:
+            left, right = (copy.deepcopy(rotation["alternate"][side]) for side in ("left", "right"))
+            document["round"].update(left=left, right=right, title=f"{left['name']} vs {right['name']}")
     document["round"].update(
         id="kr-auto-" + monday.isoformat(), baseDate=base.isoformat(), endDate=end.isoformat(),
         opensAt=datetime.combine(base, time(18), KST).astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),

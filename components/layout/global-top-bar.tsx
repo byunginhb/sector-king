@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useSyncExternalStore } from 'react'
-import { Menu, Newspaper, Info, Trophy, Globe, PieChart, ClipboardCheck, Waves, Swords, type LucideIcon } from 'lucide-react'
+import { Menu, Newspaper, Info, Trophy, Globe, PieChart, ClipboardCheck, Waves, type LucideIcon } from 'lucide-react'
 import { SectorKingLogo } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { CurrencyToggle } from '@/components/currency-toggle'
@@ -65,7 +65,6 @@ interface NavItem {
 
 /** 헤더에 항상 노출되는 주요 콘텐츠 진입 메뉴. */
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: '/weekly-match', label: '섹터 매치', icon: Swords, badge: 'BETA' },
   { href: '/about', label: '소개', icon: Info },
   { href: '/news', label: '뉴스', icon: Newspaper },
   { href: '/global-flow', label: '글로벌 자금', icon: Waves, badge: 'NEW' },

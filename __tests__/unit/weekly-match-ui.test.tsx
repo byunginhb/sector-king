@@ -58,6 +58,7 @@ function mount() {
 
 beforeEach(() => {
   auth.user = null;
+  sessionStorage.clear();
   rounds = [structuredClone(round)];
   entries = [];
   publicStatus = 200;
@@ -70,6 +71,22 @@ beforeEach(() => {
           { success: publicStatus === 200, data: { rounds } },
           { status: publicStatus },
         );
+      if (url.endsWith("/evidence"))
+        return Response.json({
+          success: true,
+          data: {
+            recent: {
+              from: "2026-10-28",
+              to: "2026-11-05",
+              left: 2,
+              right: -1,
+            },
+            drivers: {
+              left: { name: "KB금융", return: 5 },
+              right: { name: "HD현대중공업", return: -3 },
+            },
+          },
+        });
       if (init?.method === "POST") {
         const input = JSON.parse(init.body as string);
         const entry = { ...input, updatedAt: new Date().toISOString() };
@@ -89,20 +106,67 @@ afterEach(() => {
 });
 
 describe("주간 매치 화면", () => {
-  it.each([0,39,40,49])("실제 참여 %i명은40명 이상부터 표시한다", async(count) => {
-    rounds[0].participantCount=count;
-    mount();
-    await screen.findByRole("link",{name:"로그인하고 선택하기"});
-    if(count>=40) expect(screen.getByText(`${count}명 참여 중`)).toBeVisible();
-    else expect(screen.queryByText(/\d+명 참여/)).not.toBeInTheDocument();
-  });
-  it("비로그인은 개인 API를 요청하지 않고 복귀 주소가 있는 로그인 링크를 제공한다", async () => {
-    mount();
+  it.each([0, 39, 40, 49])(
+    "실제 참여 %i명은40명 이상부터 표시한다",
+    async (count) => {
+      rounds[0].participantCount = count;
+      mount();
+      await screen.findByRole("radio", { name: "은행" });
+      if (count >= 40)
+        expect(screen.getByText(`${count}명 참여 중`)).toBeVisible();
+      else expect(screen.queryByText(/\d+명 참여/)).not.toBeInTheDocument();
+    },
+  );
+  it("로그인 전 선택이 가능하고 복귀하면 같은 대진의 선택을 복원한다", async () => {
+    const guest = mount();
     expect(
-      await screen.findByRole("link", { name: "로그인하고 선택하기" }),
-    ).toHaveAttribute("href", "/login?redirect=%2Fweekly-match");
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("radio", { name: /은행/ })).toBeDisabled();
+      await screen.findByText("대진 전 구성 종목의 최근 흐름"),
+    ).toBeVisible();
+    const choice = screen.getByRole("radio", { name: "은행" });
+    expect(choice).not.toBeDisabled();
+    fireEvent.click(choice);
+    const login = screen.getByRole("link", { name: "로그인하고 선택 저장" });
+    expect(login).toHaveAttribute("href", "/login?redirect=%2Fweekly-match");
+    login.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(login);
+    expect(fetch).not.toHaveBeenCalledWith(
+      "/api/me/weekly-match",
+      expect.anything(),
+    );
+    guest.unmount();
+    auth.user = { id: "user-a" };
+    mount();
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "은행" })).toBeChecked(),
+    );
+    expect(fetch).not.toHaveBeenCalledWith(
+      "/api/me/weekly-match",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("같은 이름의 과거 대진은 지난 결과 아래에 두고 투표를 보여주지 않는다", async () => {
+    rounds[0].closesAt = "2020-01-01T00:00:00Z";
+    rounds.push({
+      ...round,
+      id: "round-old",
+      baseDate: "2019-12-06",
+      endDate: "2019-12-13",
+      settlement: {
+        version: 1,
+        outcome: "left",
+        leftReturn: 2,
+        rightReturn: -1,
+        reason: null,
+        settledAt: "2019-12-13T09:00:00Z",
+      },
+    });
+    mount();
+    expect(await screen.findByText("지난 결과")).toBeVisible();
+    expect(screen.getAllByRole("heading", { name: round.title })).toHaveLength(
+      1,
+    );
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
   it("저장 응답 후 선택을 표시하고 마감 전 다른 섹터로 변경한다", async () => {
@@ -113,7 +177,9 @@ describe("주간 매치 화면", () => {
     fireEvent.click(left);
     fireEvent.click(screen.getByRole("button", { name: /^선택 저장$/ }));
     expect(await screen.findByText("은행 선택을 저장했습니다.")).toBeVisible();
-    expect(screen.getByText("내 선택:")).toHaveTextContent("은행");
+    expect(screen.getByText("내 선택:").parentElement).toHaveTextContent(
+      "은행",
+    );
     fireEvent.click(screen.getByRole("radio", { name: /조선/ }));
     fireEvent.click(screen.getByRole("button", { name: "선택 변경 저장" }));
     expect(await screen.findByText("조선 선택을 저장했습니다.")).toBeVisible();
@@ -133,11 +199,11 @@ describe("주간 매치 화면", () => {
       { roundId: round.id, side: "left", updatedAt: "2020-01-01T00:00:00Z" },
     ];
     mount();
-    expect(await screen.findByText(/내 선택:/)).toHaveTextContent(
-      "은행 (잠김)",
-    );
+    expect(
+      (await screen.findByText(/내 선택:/)).parentElement,
+    ).toHaveTextContent("은행 (잠김)");
     expect(screen.getByText("접수 마감")).toBeVisible();
-    expect(screen.getByRole("radio", { name: /은행/ })).toBeDisabled();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(screen.queryByText(/내 결과:/)).not.toBeInTheDocument();
   });
 
@@ -153,7 +219,7 @@ describe("주간 매치 화면", () => {
       "접수가 마감되었습니다.",
     );
     expect(screen.queryByText(/선택을 저장했습니다/)).not.toBeInTheDocument();
-    expect(radio).toBeDisabled();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
   it.each(["tie", "void"] as const)(
@@ -203,12 +269,12 @@ describe("주간 매치 화면", () => {
       { roundId: round.id, side: "left", updatedAt: "2020-01-01T00:00:00Z" },
     ];
     const view = mount();
-    expect(await screen.findByText("내 선택:")).toHaveTextContent("은행");
+    expect(
+      (await screen.findByText("내 선택:")).parentElement,
+    ).toHaveTextContent("은행");
     auth.user = null;
     view.rerender(view.refresh());
     expect(screen.queryByText("내 선택:")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "로그인하고 선택하기" }),
-    ).toBeVisible();
+    expect(screen.getByRole("radio", { name: "은행" })).not.toBeDisabled();
   });
 });

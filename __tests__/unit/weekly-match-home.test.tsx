@@ -176,7 +176,7 @@ describe("home match discovery", () => {
     fireEvent.click(screen.getByRole("link", { name: "선택하러 가기" }));
     expect(trackEvent).toHaveBeenCalledWith("select_content", {
       content_type: "weekly_match",
-      placement: "home_card",
+      placement: "sectors_index",
     });
   });
 });

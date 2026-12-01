@@ -162,18 +162,13 @@ test("빈 대진은 섹터 탐색으로 연결한다", async ({ page }) => {
   ).toHaveAttribute("href", "/sectors");
 });
 
-test("모바일 메뉴에서 베타에 접근하고 단기 비교 기간 안내를 확인한다", async ({ page }) => {
+test("모바일 섹터 목록에서 비교 화면을 찾을 수 있다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await publicRounds(page, [round]);
-  await openPage(page);
-  await expect(page.getByRole('complementary', { name: '베타 운영 안내' })).toContainText('한 거래일');
-  await expect(page.getByRole('complementary', { name: '베타 운영 안내' })).toContainText('가격 기준을 확인 중');
-  await page.getByRole('button', { name: '메뉴 열기' }).click();
-  const menu = page.getByRole('navigation', { name: '모바일 주요 메뉴' });
-  const match = menu.getByRole('link', { name: /섹터 매치.*BETA/ });
-  await expect(match).toHaveAttribute('href', '/weekly-match');
-  await match.click();
-  await expect(page.getByRole('dialog', { name: '메뉴', exact: true })).not.toBeVisible();
+  await page.goto("/sectors");
+  await page.getByRole("button", { name: "건너뛰기", exact: true }).click();
+  await page.getByRole("link", { name: "선택하러 가기" }).click();
+  await expect(page.getByRole("heading", { name: "이번 주 섹터 비교" })).toBeVisible();
 });
 
 test("대진 조회 장애에는 다시 불러오기를 제공한다", async ({ page }) => {
@@ -187,16 +182,17 @@ test("대진 조회 장애에는 다시 불러오기를 제공한다", async ({ 
   ).toBeVisible();
 });
 
-test("비로그인 대진은 선택 잠금과 로그인 복귀 주소를 제공한다", async ({
+test("비로그인 방문자는 저장 전에 직접 선택할 수 있다", async ({
   page,
 }) => {
   await publicRounds(page, [round]);
   await openPage(page);
+  await page.getByRole("radio", { name: "은행", exact: true }).check();
   await expect(
-    page.getByRole("link", { name: "로그인하고 선택하기" }),
+    page.getByRole("link", { name: "로그인하고 선택 저장" }),
   ).toHaveAttribute("href", "/login?redirect=%2Fweekly-match");
-  await expect(page.getByRole("radio", { name: /은행/ })).toBeDisabled();
-  await page.getByText("고정 구성 종목 확인", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: /은행/ })).toBeChecked();
+  await page.getByText("섹터별 구성 종목", { exact: true }).click();
   await expect(page.getByText("KB금융", { exact: false })).toBeVisible();
 });
 
@@ -216,7 +212,7 @@ test("격리된 로그인 fixture: 선택 저장과 변경은 서버 응답 뒤 
   await expect(
     page.getByText("조선 선택을 저장했습니다.", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("내 선택:", { exact: false })).toContainText(
+  await expect(page.locator("p").filter({ hasText: "내 선택:" })).toContainText(
     "조선",
   );
 });
@@ -230,7 +226,7 @@ test("서버 마감 거부는 성공 문구 없이 선택을 잠근다", async (
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "접수가 마감되었습니다.",
   );
-  await expect(page.getByRole("radio", { name: /은행/ })).toBeDisabled();
+  await expect(page.getByRole("radio", { name: /은행/ })).toHaveCount(0);
   await expect(
     page.getByText("은행 선택을 저장했습니다.", { exact: true }),
   ).not.toBeVisible();
@@ -242,10 +238,10 @@ test("마감된 미확정 대진은 승패를 표시하지 않는다", async ({ 
   ]);
   await publicRounds(page, [{ ...round, closesAt: "2020-01-01T00:00:00Z" }]);
   await openPage(page);
-  await expect(page.getByText("내 선택:", { exact: false })).toContainText(
+  await expect(page.locator("p").filter({ hasText: "내 선택:" })).toContainText(
     "(잠김)",
   );
-  await expect(page.getByRole("radio", { name: /은행/ })).toBeDisabled();
+  await expect(page.getByRole("radio", { name: /은행/ })).toHaveCount(0);
   await expect(page.getByText(/내 결과:/)).not.toBeVisible();
 });
 
@@ -281,21 +277,32 @@ for (const outcome of ["left", "tie", "void"] as const) {
   });
 }
 
-
-test("49명 가상 체험은 로그인이나 실제 선택 저장 없이 이용한다", async ({ page }) => {
-  await publicRounds(page, []);
-  const writes:string[]=[];
-  page.on('request', request=>{if(request.method()==='POST' && request.url().includes('/api/me/weekly-match'))writes.push(request.url())});
+test("마감 대진과 같은 이름의 지난 대진을 분리한다", async ({ page }) => {
+  await publicRounds(page, [
+    { ...round, closesAt: "2026-11-09T00:00:00Z" },
+    {
+      ...round,
+      id: "old",
+      baseDate: "2026-10-30",
+      endDate: "2026-11-06",
+      settlement: {
+        version: 1,
+        outcome: "left",
+        leftReturn: 1,
+        rightReturn: -1,
+        reason: null,
+        settledAt: "2026-11-06T09:00:00Z",
+      },
+    },
+  ]);
   await openPage(page);
-  const practice=page.locator('#practice');
-  await expect(practice).toContainText('가상 참가자 49명');
-  await practice.getByRole('button',{name:'연습으로 한국 은행 선택'}).click();
-  await expect(practice.getByRole('status')).toContainText('연습 선택: 한국 은행');
-  await expect(practice).toContainText('가상 은행 선택 26명');
-  await practice.getByRole('button',{name:'연습으로 조선 선택'}).click();
-  await expect(practice.getByRole('status')).toContainText('연습 선택: 조선');
-  expect(writes).toEqual([]);
-  await expect(page.getByText(/로그인 후 실제 참여 기록/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: round.title })).toHaveCount(1);
+  const featured = page.getByRole("region", { name: round.title });
+  await expect(featured.getByText("접수 마감", { exact: true })).toBeVisible();
+  await expect(featured.getByRole("radio")).toHaveCount(0);
+  await page.getByText("지난 결과", { exact: true }).click();
+  await page.locator("summary").filter({ hasText: round.title }).click();
+  await expect(page.getByText("두 섹터의 차이는", { exact: false })).toBeVisible();
 });
 
 test("본인 확정 결과의 PNG 카드와 최신 월별 점수를 확인한다", async ({ page }) => {
@@ -304,6 +311,7 @@ test("본인 확정 결과의 PNG 카드와 최신 월별 점수를 확인한다
   const card={roundId:round.id,title:'은행 대 조선',baseDate:'2026-11-06',endDate:'2026-11-13',sideName:'은행',outcome:'hit',leftName:'은행',rightName:'조선',leftReturn:1.2,rightReturn:-0.2,version:2,settledAt:'2026-11-13T09:00:00Z'};
   await page.route('**/api/me/weekly-match/rewards',route=>route.fulfill({json:{success:true,data:{rewards:{season:'2026-11',firstPick:true,participations:1,points:1,wins:1,losses:0,excluded:0,pending:0,cards:[card]}}}}));
   await openPage(page);
+  await page.getByText('내 기록과 시즌 순위',{exact:true}).click();
   await expect(page.getByText('첫 참여 배지 획득')).toBeVisible();
   await expect(page.getByText('1점',{exact:true})).toBeVisible();
   await page.getByText('은행 대 조선 · 내 결과 카드 만들기',{exact:true}).click();
@@ -318,18 +326,16 @@ test("본인 확정 결과의 PNG 카드와 최신 월별 점수를 확인한다
   await expect(page.getByText('카드 내려받기를 시작했습니다.')).toBeVisible();
 });
 
-test('홈 대진은 중간 크기로 읽기 쉽고 스크롤해도 플로팅이 없다',async({page})=>{
+test('섹터 목록에서 대진 진입을 제공한다',async({page})=>{
   await page.setViewportSize({width:1440,height:900});
   await publicRounds(page,[round]);
-  await page.goto('/');
+  await page.goto('/sectors');
   await page.getByRole('button',{name:'건너뛰기',exact:true}).click();
   const home=page.locator('section[aria-labelledby="home-weekly-match-title"]');
   await expect(home).toBeVisible();
   await expect(home).toContainText('선택 접수 중');
   await expect(home.getByRole('link')).toHaveCount(1);
   await expect(home.getByRole('link',{name:'선택하러 가기'})).toHaveAttribute('href','/weekly-match');
-  expect((await home.boundingBox())!.height).toBeGreaterThanOrEqual(140);
-  expect((await home.boundingBox())!.height).toBeLessThanOrEqual(220);
   await page.evaluate(()=>window.scrollTo(0,1500));
   await expect(page.getByRole('complementary',{name:'섹터 매치 빠른 이동'})).toHaveCount(0);
 });
@@ -337,14 +343,13 @@ test('홈 대진은 중간 크기로 읽기 쉽고 스크롤해도 플로팅이 
 test('소규모 참여 숫자는 숨기고 실제 49명일 때만49명을 표시한다',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await publicRounds(page,[{...round,participantCount:2}]);
- await page.goto('/');await page.getByRole('button',{name:'건너뛰기',exact:true}).click();
+ await page.goto('/sectors');await page.getByRole('button',{name:'건너뛰기',exact:true}).click();
  const home=page.locator('section[aria-labelledby="home-weekly-match-title"]');
  await expect(home).toContainText('선택 접수 중');
  await expect(home.getByText(/\d+명 참여/)).toHaveCount(0);
- expect((await home.boundingBox())!.height).toBeGreaterThanOrEqual(180);
- expect((await home.boundingBox())!.height).toBeLessThanOrEqual(300);
  await home.getByRole('link',{name:'선택하러 가기'}).click();
  await page.waitForURL('**/weekly-match');
+ await page.getByText('내 기록과 시즌 순위',{exact:true}).click();
  const ranks=page.locator('#rankings');
  await expect(ranks).toContainText('확정 결과가 모이면 월별 순위를 확인할 수 있습니다');
  await expect(ranks.getByText('공개 순위 참여자 0명')).toHaveCount(0);
@@ -362,7 +367,7 @@ test('명시적으로 별명과 성적 공개에 동의한 뒤 철회할 수 있
   await route.fulfill({json:{success:true,data:{profile:nickname?{nickname,isPublic}:null}}});
  });
  await page.route('**/api/weekly-match/leaderboard',route=>route.fulfill({json:{success:true,data:{leaderboard:{season:'2026-11',total:isPublic?1:0,entries:isPublic?[{rank:1,nickname,points:1,wins:1,losses:0,validEntries:1}]:[]}}}}));
- await openPage(page);const ranks=page.locator('#rankings');
+ await openPage(page);await page.getByText('내 기록과 시즌 순위',{exact:true}).click();const ranks=page.locator('#rankings');
  const consent=ranks.getByRole('checkbox',{name:'별명과 월별 성적을 공개 순위에 표시합니다'});
  await expect(consent).not.toBeChecked();
  await ranks.getByRole('textbox',{name:'공개 별명'}).fill('테스트팬');await consent.check();

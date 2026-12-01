@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { getWeeklyMatchHomeState } from "@/lib/weekly-match/home-state";
+import { trackEvent } from "@/lib/analytics";
 import type { ApiResponse } from "@/types";
 import type {
   WeeklyMatchEntry,
@@ -96,6 +98,10 @@ export function WeeklyMatchBoard() {
       </div>
     );
 
+  const { round: featured } = getWeeklyMatchHomeState(rounds.data.rounds, now);
+  const history = rounds.data.rounds.filter(
+    (round) => round.id !== featured?.id && round.settlement,
+  );
   return (
     <div className="space-y-8">
       {user && entries.isError && (
@@ -116,14 +122,14 @@ export function WeeklyMatchBoard() {
           )}
         </div>
       )}
-      {rounds.data.rounds.map((round) => (
+      {featured && (
         <MatchRound
-          key={`${round.id}:${user?.id ?? "anonymous"}`}
-          round={round}
+          key={`${featured.id}:${user?.id ?? "anonymous"}`}
+          round={featured}
           entry={
             user && !entries.isError
               ? entries.data?.entries.find(
-                  (entry) => entry.roundId === round.id,
+                  (entry) => entry.roundId === featured.id,
                 )
               : undefined
           }
@@ -132,7 +138,122 @@ export function WeeklyMatchBoard() {
           entriesLoading={!!user && (entries.isPending || entries.isError)}
           now={now}
         />
-      ))}
+      )}
+      {history.length > 0 && (
+        <details className="border-t border-border pt-4">
+          <summary className="min-h-11 cursor-pointer font-semibold">
+            지난 결과
+          </summary>
+          {history.map((round) => (
+            <HistoryResult key={round.id} round={round} />
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+
+const sides = ["left", "right"] as const;
+const percent = (value: number) =>
+  (value > 0 ? "+" : "") + value.toFixed(2) + "%";
+const draftKey = "weekly-match-choice";
+
+type Evidence = {
+  settlementVersion: number | null;
+  recent: { from: string; to: string; left: number; right: number } | null;
+  drivers: Record<WeeklyMatchSide, { name: string; return: number }> | null;
+};
+
+function useEvidence(round: WeeklyMatchRound) {
+  return useQuery({
+    queryKey: ["weekly-match-evidence", round.id, round.settlement?.version],
+    queryFn: () =>
+      getData<Evidence>(
+        "/api/weekly-match/" + encodeURIComponent(round.id) + "/evidence",
+      ),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+function HistoryResult({ round }: { round: WeeklyMatchRound }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details
+      className="border-b border-border py-2"
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary className="min-h-11 cursor-pointer py-2 text-sm">
+        {round.title}{" "}
+        <span className="text-muted-foreground">
+          {round.baseDate} ~ {round.endDate}
+        </span>
+      </summary>
+      {expanded && <MatchResult round={round} />}
+    </details>
+  );
+}
+
+function MatchResult({ round }: { round: WeeklyMatchRound }) {
+  const evidence = useEvidence(round);
+  const settled = round.settlement;
+  const version = settled?.version;
+  useEffect(() => {
+    if (version !== undefined)
+      trackEvent("weekly_match_result_view", { round_id: round.id, version });
+  }, [round.id, version]);
+  if (!settled) return null;
+  return (
+    <div className="space-y-3 pb-4 text-sm">
+      {settled.outcome === "void" ? (
+        <p>
+          {settled.reason ?? "비교에 필요한 가격 자료를 확인하지 못했습니다."}
+        </p>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-4">
+            {sides.map((side) => {
+              const value =
+                settled[side === "left" ? "leftReturn" : "rightReturn"];
+              const driver =
+                evidence.data?.settlementVersion === version
+                  ? evidence.data?.drivers?.[side]
+                  : undefined;
+              return (
+                <div key={side} className="border-t border-border pt-3">
+                  <dt className="font-medium">{round[side].name}</dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums">
+                    {value === null ? "—" : percent(value)}
+                  </dd>
+                  {driver && (
+                    <dd className="mt-2 text-muted-foreground">
+                      변동에 가장 크게 기여한 종목 {driver.name}{" "}
+                      <strong>{percent(driver.return)}</strong>
+                    </dd>
+                  )}
+                </div>
+              );
+            })}
+          </dl>
+          {settled.leftReturn !== null && settled.rightReturn !== null && (
+            <p className="text-muted-foreground">
+              구성 종목을 같은 비중으로 계산한 결과, 두 섹터의 차이는{" "}
+              {Math.abs(settled.leftReturn - settled.rightReturn).toFixed(2)}
+              %p입니다.
+            </p>
+          )}
+          <p className="font-medium">
+            {settled.outcome === "tie"
+              ? "동률"
+              : round[settled.outcome].name + " 우세"}
+          </p>
+        </>
+      )}
+      {settled.version > 1 && (
+        <p className="text-muted-foreground">
+          결과 버전 {settled.version} (정정된 최신 결과)
+        </p>
+      )}
     </div>
   );
 }
@@ -153,7 +274,15 @@ function MatchRound({
   now: number | null;
 }) {
   const queryClient = useQueryClient();
-  const [choice, setChoice] = useState<WeeklyMatchSide | null>(null);
+  const [choice, setChoice] = useState<WeeklyMatchSide | null>(() => {
+    if (!userId || typeof window === "undefined") return null;
+    try {
+      const stored = window.sessionStorage.getItem(draftKey);
+      return sides.find((side) => stored === round.id + ":" + side) ?? null;
+    } catch {
+      return null;
+    }
+  });
   const [message, setMessage] = useState("");
   const [needsLogin, setNeedsLogin] = useState(false);
   const [rejectedByServer, setRejectedByServer] = useState(false);
@@ -165,6 +294,16 @@ function MatchRound({
     now >= Date.parse(round.closesAt) ||
     !!settled ||
     rejectedByServer;
+  const open = !closed && !beforeOpen;
+  const evidence = useEvidence(round);
+  const recent = evidence.data?.recent;
+  const seen = useRef(false);
+  useEffect(() => {
+    if (open && !seen.current) {
+      seen.current = true;
+      trackEvent("weekly_match_open_view", { round_id: round.id });
+    }
+  }, [open, round.id]);
   const save = useMutation({
     mutationFn: async (side: WeeklyMatchSide) => {
       const response = await fetch("/api/me/weekly-match", {
@@ -206,20 +345,31 @@ function MatchRound({
           ],
         }),
       );
-      void queryClient.invalidateQueries({ queryKey: ["me", "weekly-match-rewards", userId] });
+      void queryClient.invalidateQueries({
+        queryKey: ["me", "weekly-match-rewards", userId],
+      });
       setMessage(`${round[saved.side].name} 선택을 저장했습니다.`);
       setChoice(null);
+      try {
+        window.sessionStorage.removeItem(draftKey);
+      } catch {
+        /* Storage can be unavailable. */
+      }
+      trackEvent(
+        entry ? "weekly_match_pick_changed" : "weekly_match_pick_saved",
+        { round_id: round.id },
+      );
     },
   });
   const disabled =
-    beforeOpen || closed || entriesLoading || save.isPending || needsLogin;
+    !open || authLoading || entriesLoading || save.isPending || needsLogin;
   const resultLabel = !settled
     ? null
     : settled.outcome === "tie"
       ? "동률"
       : settled.outcome === "void"
         ? "무효"
-        : `${round[settled.outcome].name} 승리`;
+        : "결과 확정";
   const personalResult =
     !entry || !settled
       ? null
@@ -247,151 +397,209 @@ function MatchRound({
           </p>
         </div>
         <div className="text-right">
-          {round.participantCount !== undefined && round.participantCount >= 40 && <p className="mb-1 text-sm text-muted-foreground">{round.participantCount.toLocaleString("ko-KR")}명 {closed || beforeOpen || settled ? "참여" : "참여 중"}</p>}
-        <p className="text-sm font-medium">
-          {settled
-            ? resultLabel
-            : closed
-              ? "접수 마감"
+          {round.participantCount !== undefined &&
+            round.participantCount >= 40 && (
+              <p className="mb-1 text-sm text-muted-foreground">
+                {round.participantCount.toLocaleString("ko-KR")}명{" "}
+                {closed || beforeOpen || settled ? "참여" : "참여 중"}
+              </p>
+            )}
+          <p className="text-sm font-medium">
+            {settled
+              ? resultLabel
               : beforeOpen
                 ? "접수 예정"
-                : "선택 접수 중"}
-        </p>
+                : closed
+                  ? "접수 마감"
+                  : "선택 접수 중"}
+          </p>
         </div>
       </div>
 
-      <form
-        className="mt-6"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (selected && !disabled) {
-            setMessage("");
-            save.mutate(selected);
-          }
-        }}
-      >
-        <fieldset disabled={disabled || !userId || authLoading}>
-          <legend className="mb-3 text-sm font-medium">
-            더 높은 가격 변동률을 기록할 섹터를 선택하세요
-          </legend>
-          <div className="grid grid-cols-1 divide-y divide-border border-y border-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-            {(["left", "right"] as const).map((side) => (
-              <label
-                key={side}
-                className="flex min-h-28 cursor-pointer gap-3 px-3 py-5 hover:bg-surface-2 active:bg-surface-3 has-[:checked]:bg-accent has-[:disabled]:cursor-not-allowed sm:px-5"
-              >
-                <input
-                  className="mt-1 h-5 w-5 shrink-0 accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-                  type="radio"
-                  name={`side-${round.id}`}
-                  value={side}
-                  checked={selected === side}
-                  onChange={() => {
-                    setChoice(side);
-                    setMessage("");
-                    save.reset();
-                  }}
-                />
-                <span className="min-w-0">
-                  <span className="block text-xl font-semibold">
-                    {round[side].name}
-                  </span>
-                  <span className="mt-1 block text-sm text-muted-foreground">
-                    {round[side].tickers.length}개 구성 종목
-                  </span>
-                  {settled && (
-                    <span className="mt-3 block text-xl tabular-nums">
-                      {settled[`${side}Return`] === null
-                        ? "변동률 미확정"
-                        : `${settled[`${side}Return`]! > 0 ? "+" : ""}${settled[`${side}Return`]!.toFixed(6)}%`}
-                    </span>
-                  )}
-                </span>
-              </label>
+      {!settled && recent && (
+        <div className="mt-5 border-y border-border py-4">
+          <p className="text-sm font-medium">대진 전 구성 종목의 최근 흐름</p>
+          <dl className="mt-2 grid grid-cols-2 gap-4">
+            {sides.map((side) => (
+              <div key={side}>
+                <dt className="text-sm text-muted-foreground">
+                  {round[side].name}
+                </dt>
+                <dd className="text-xl font-semibold tabular-nums">
+                  {percent(recent[side])}
+                </dd>
+              </div>
             ))}
-          </div>
-        </fieldset>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            마감{" "}
-            <time dateTime={round.closesAt}>
-              {dateTime.format(new Date(round.closesAt))}
-            </time>{" "}
-            (한국 시간)
+          </dl>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {recent.from} ~ {recent.to} 시장 스냅샷 · 동일 비중 · 과거 흐름
+            참고용
           </p>
-          {authLoading ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              로그인 확인 중
-            </p>
-          ) : !userId || needsLogin ? (
-            <Button asChild className="min-h-11">
-              <Link href={loginHref}>
-                {closed ? "로그인하고 내 결과 확인" : "로그인하고 선택하기"}
-              </Link>
-            </Button>
-          ) : !closed && !beforeOpen && userId ? (
-            <Button
-              type="submit"
-              className="min-h-11 active:bg-primary/80 disabled:cursor-not-allowed"
-              disabled={disabled || !selected}
-              aria-busy={save.isPending}
-            >
-              {save.isPending
-                ? "선택 저장 중"
-                : entry
-                  ? "선택 변경 저장"
-                  : "선택 저장"}
-            </Button>
-          ) : null}
         </div>
-        {userId && entriesLoading && (
-          <p role="status" className="mt-3 text-sm text-muted-foreground">
-            내 선택 확인 전에는 저장할 수 없습니다.
-          </p>
-        )}
-        {entry && (
-          <p className="mt-3 text-sm">
-            내 선택: <strong>{round[entry.side].name}</strong>
-            {closed ? " (잠김)" : ""}
-          </p>
-        )}
-        {save.isError && (
-          <p role="alert" className="mt-3 text-sm text-danger">
-            {save.error.message}
-          </p>
-        )}
-        <p role="status" className="mt-2 min-h-5 text-sm text-success">
+      )}
+      {open && !recent && !evidence.isPending && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          최근 비교 자료를 표시할 수 없습니다. 아래 구성 종목에서 각 섹터를
+          살펴보세요.
+        </p>
+      )}
+      {!settled && (
+        <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
+          {sides.map((side) => (
+            <Link
+              key={side}
+              href={"/sectors/" + encodeURIComponent(round[side].id)}
+              className="text-info underline underline-offset-4"
+            >
+              {round[side].name} 분석 보기
+            </Link>
+          ))}
+        </div>
+      )}
+      {open && (
+        <form
+          className="mt-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (selected && userId && !disabled) {
+              setMessage("");
+              save.mutate(selected);
+            }
+          }}
+        >
+          <fieldset disabled={disabled}>
+            <legend className="mb-3 text-sm font-medium">
+              {round.endDate.slice(5).replace("-", "/")}까지 어느 섹터의 가격
+              변동률이 더 높을까요?
+            </legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {sides.map((side) => (
+                <label
+                  key={side}
+                  className="flex min-h-16 cursor-pointer items-center gap-3 rounded-md border border-border px-4 py-3 hover:bg-surface-2 has-[:checked]:border-primary has-[:checked]:bg-accent"
+                >
+                  <input
+                    className="h-5 w-5 shrink-0 accent-primary"
+                    type="radio"
+                    name={"side-" + round.id}
+                    value={side}
+                    checked={selected === side}
+                    onChange={() => {
+                      setChoice(side);
+                      setMessage("");
+                      save.reset();
+                    }}
+                  />
+                  <span className="font-semibold">{round[side].name}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              마감{" "}
+              <time dateTime={round.closesAt}>
+                {dateTime.format(new Date(round.closesAt))}
+              </time>{" "}
+              (한국시간)
+            </p>
+            {authLoading ? (
+              <p role="status" className="text-sm">
+                로그인 확인 중
+              </p>
+            ) : !userId || needsLogin ? (
+              selected && (
+                <Button asChild className="min-h-11">
+                  <Link
+                    href={loginHref}
+                    onClick={() => {
+                      try {
+                        window.sessionStorage.setItem(
+                          draftKey,
+                          round.id + ":" + selected,
+                        );
+                      } catch {
+                        /* Storage can be unavailable. */
+                      }
+                    }}
+                  >
+                    로그인하고 선택 저장
+                  </Link>
+                </Button>
+              )
+            ) : (
+              <Button
+                type="submit"
+                className="min-h-11"
+                disabled={disabled || !selected}
+                aria-busy={save.isPending}
+              >
+                {save.isPending
+                  ? "선택 저장 중"
+                  : entry
+                    ? "선택 변경 저장"
+                    : "선택 저장"}
+              </Button>
+            )}
+          </div>
+          {userId && entriesLoading && (
+            <p role="status" className="mt-3 text-sm text-muted-foreground">
+              내 선택 확인 전에는 저장할 수 없습니다.
+            </p>
+          )}
+        </form>
+      )}
+      {entry && (
+        <p className="mt-3 text-sm">
+          <span>내 선택:</span> <strong>{round[entry.side].name}</strong>
+          {closed ? " (잠김)" : ""}
+        </p>
+      )}
+      {save.isError && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {save.error.message}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="mt-2 text-sm text-success">
           {message}
         </p>
-      </form>
-
-      {closed && !settled && (
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          {now !== null && now < Date.parse(round.endsAt)
-            ? "비교가 진행 중입니다. 종료 후 종가를 확인해 결과를 확정합니다."
-            : "종가와 기업 행사를 확인하며 집계 중입니다. 확정 전에는 승패를 표시하지 않습니다."}
+      )}
+      {!settled && !open && (
+        <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+          {beforeOpen ? (
+            <>
+              접수 시작{" "}
+              <time dateTime={round.opensAt}>
+                {dateTime.format(new Date(round.opensAt))}
+              </time>{" "}
+              (한국시간)
+            </>
+          ) : now !== null && now < Date.parse(round.endsAt) ? (
+            <>
+              비교가 진행 중입니다.{" "}
+              <time dateTime={round.endsAt}>
+                {dateTime.format(new Date(round.endsAt))}
+              </time>{" "}
+              (한국시간) 이후 종가를 확인해 결과를 공개합니다.
+            </>
+          ) : (
+            "종가와 기업 행사를 확인하고 있습니다. 검증이 끝나면 이 페이지에서 결과를 볼 수 있습니다."
+          )}
         </p>
       )}
       {settled && (
-        <div className="mt-4 text-sm leading-relaxed">
-          {personalResult && <p className="font-semibold">{personalResult}</p>}
-          {userId && !entriesLoading && !entry && (
-            <p>이 대진에는 참여하지 않았습니다.</p>
+        <div className="mt-5">
+          <MatchResult round={round} />
+          {personalResult && (
+            <p className="text-sm font-semibold">{personalResult}</p>
           )}
-          {settled.reason && (
-            <p className="mt-1 text-muted-foreground">{settled.reason}</p>
-          )}
-          <p className="mt-1 text-muted-foreground">
-            결과 버전 {settled.version}
-            {settled.version > 1 ? " (정정된 최신 결과)" : ""}
-          </p>
         </div>
       )}
 
       <details className="mt-4 border-t border-border pt-3 text-sm">
         <summary className="min-h-11 cursor-pointer rounded-sm py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">
-          고정 구성 종목 확인
+          섹터별 구성 종목
         </summary>
         <div className="grid gap-5 pb-2 sm:grid-cols-2">
           {(["left", "right"] as const).map((side) => (

@@ -63,6 +63,32 @@ class AutomaticPlanningTests(unittest.TestCase):
         saved = json.loads(Path(next(entry['manifest'] for entry in plan if entry['key'] == pending['id'])).read_text())
         self.assertEqual(saved['round']['left']['tickers'][0]['name'], 'Frozen historical name')
 
+    def test_rotation_starts_after_the_queued_round_and_is_stable_on_retry(self):
+        settings = json.loads(Path('config/weekly-match-automation.json').read_text())
+        original = template()
+        queued = next_round(settings, original, at('2026-12-04T10:00:00Z'))['round']
+        first = next_round(settings, original, at('2026-12-11T10:00:00Z'))['round']
+        retry = next_round(settings, original, at('2026-12-13T23:59:59Z'))['round']
+        second = next_round(settings, original, at('2026-12-18T10:00:00Z'))['round']
+        self.assertEqual(queued['id'], 'kr-auto-2026-12-07')
+        self.assertEqual(queued['title'], original['round']['title'])
+        self.assertEqual(queued['left'], original['round']['left'])
+        self.assertEqual(queued['right'], original['round']['right'])
+        self.assertEqual(first['id'], 'kr-auto-2026-12-14')
+        self.assertEqual(first['title'], '전기장비 vs 가공식품·외식')
+        for side in ('left', 'right'):
+            self.assertEqual(retry[side], first[side])
+            self.assertEqual(second[side], original['round'][side])
+        self.assertEqual(retry['id'], first['id'])
+
+        published = {**queued, 'settlement': None}
+        plan = discover(settings, original, [], self.directory, at('2026-12-11T10:00:00Z'),
+                        read=lambda: [published])
+        self.assertEqual({entry['key'] for entry in plan}, {queued['id'], first['id']})
+        restored = json.loads((self.directory / f"{queued['id']}.json").read_text())['round']
+        self.assertEqual(restored['left'], queued['left'])
+        self.assertEqual(restored['right'], queued['right'])
+
     def test_same_round_is_not_generated_twice_and_final_rounds_are_excluded(self):
         document = next_round(self.settings, template(), at('2026-11-26T05:00:00Z'))
         public = {**document['round'], 'settlement': None}

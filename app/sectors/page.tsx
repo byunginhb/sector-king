@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { WeeklyMatchHome } from '@/components/weekly-match/weekly-match-home'
 import { GlobalTopBar } from '@/components/layout/global-top-bar'
 import { BreadcrumbJsonLd, ItemListJsonLd } from '@/components/json-ld'
 import { getIndexableSectors, MIN_COMPANIES_FOR_PAGE } from '@/lib/sector-server'
@@ -78,6 +79,8 @@ export default async function SectorsIndexPage() {
             갱신 {UPDATE_CADENCE} · 출처 {DATA_SOURCE}
           </p>
         </header>
+
+        <div className="mt-6 max-w-3xl"><WeeklyMatchHome /></div>
 
         <div className="mt-8 space-y-10">
           {groups.map(({ industry, sectors }) => (

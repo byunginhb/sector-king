@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GlobalTopBar } from "@/components/layout/global-top-bar";
 import { WeeklyMatchLeaderboard } from "@/components/weekly-match/weekly-match-leaderboard";
-import { WeeklyMatchPractice } from "@/components/weekly-match/weekly-match-practice";
 import { WeeklyMatchRewardsPanel } from "@/components/weekly-match/weekly-match-rewards";
 import { WeeklyMatchBoard } from "@/components/weekly-match/weekly-match-board";
 import styles from "./weekly-match.module.css";
@@ -27,31 +26,24 @@ export default function WeeklyMatchPage() {
       <main className="mx-auto max-w-5xl px-4 py-8 sm:py-10">
         <header className="max-w-2xl">
           <h1 className="min-w-0 break-words font-display text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
-            어느 섹터가 더 강할까요?
+            이번 주 섹터 비교
           </h1>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            더 높은 가격 변동률을 기록할 국내 섹터를 고르고 내 결과를
-            확인하세요.
+            두 섹터의 최근 흐름을 비교하고 내 판단을 기록하세요.
           </p>
         </header>
 
-        <aside aria-label="베타 운영 안내" className="mt-6 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-muted-foreground">
-          대진마다 표시된 비교 기간과 마감 시간을 확인해 주세요. 거래 일정과
-          기준 종가 검증을 마친 대진부터 접수하며, 정상 참여 기록과 확정
-          결과에 따라 점수와 배지가 자동 계산됩니다.
-          <p className="mt-2">
-            휴장이나 공시·가격 확인이 필요한 주에는 새 대진이 열리지 않을 수
-            있습니다.
-          </p>
-        </aside>
-
-        <div className="mt-8">
+        <div className="mt-6">
           <WeeklyMatchBoard />
         </div>
 
-        <WeeklyMatchPractice />
-        <WeeklyMatchRewardsPanel />
-        <WeeklyMatchLeaderboard />
+        <details className="mt-8 border-t border-border pt-3">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+            내 기록과 시즌 순위
+          </summary>
+          <WeeklyMatchRewardsPanel />
+          <WeeklyMatchLeaderboard />
+        </details>
 
         <section
           aria-labelledby="match-rules"
@@ -66,9 +58,9 @@ export default function WeeklyMatchPage() {
               결과는 본인에게만 표시됩니다.
             </li>
             <li>
-              각 대진에 표시된 기준일 종가부터 종료일 종가까지,
-              고정된 구성 종목의 가격 변동률을 같은 비중으로 평균합니다. 배당
-              포함 총수익률이나 순매수가 아닙니다.
+              각 대진에 표시된 기준일 종가부터 종료일 종가까지, 고정된 구성
+              종목의 가격 변동률을 같은 비중으로 평균합니다. 배당 포함
+              총수익률이나 순매수가 아닙니다.
             </li>
             <li>
               두 섹터의 변동률을 소수 여섯 자리로 반올림한 값으로 비교합니다.
