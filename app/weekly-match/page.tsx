@@ -54,7 +54,7 @@ export default function WeeklyMatchPage() {
           </h2>
           <ul className="mt-3 max-w-3xl list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
             <li>
-              로그인 후 한 섹터를 선택합니다. 마감 전까지 바꿀 수 있으며 선택과
+              한 섹터를 고른 뒤 로그인해서 저장합니다. 마감 전까지 바꿀 수 있으며 선택과
               결과는 본인에게만 표시됩니다.
             </li>
             <li>
