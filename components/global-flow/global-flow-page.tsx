@@ -174,7 +174,7 @@ export function GlobalFlowPage({ initialData }: { initialData: GlobalFlowPayload
               <SectionTitle
                 eyebrow="④ 회전 궤적"
                 title="상대 강도는 어디서 빠져 어디로 가는가"
-                caption="오른쪽일수록 전체 자산 대비 강하고, 위쪽일수록 그 강도가 붙는 중입니다. 점은 이번 주, 꼬리는 최근 3주 — 자산을 누르면 8주 전체 궤적이 나옵니다. 주간 기준이라 기간 선택과 무관합니다."
+                caption="오른쪽일수록 전체 자산 대비 강하고, 위쪽일수록 그 강도가 붙는 중입니다. 마지막 점이 판정 기준이며, 자산을 누르면 8주 궤적을 볼 수 있습니다. 위의 기간 선택과 별도로 주간 가격을 비교합니다."
               />
               <div className="sk-card p-4 sm:p-5">
                 <RotationChart assets={data.rrg} focusId={focusId} onFocus={toggleFocus} />

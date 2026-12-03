@@ -157,12 +157,23 @@ export function RotationChart({ assets, focusId, onFocus }: Props) {
   }, [assets, focusId, size])
   const xDomain = xAxis.domain
   const yDomain = yAxis.domain
+  const date = assets[0]?.tail.at(-1)?.date
+  const weekday = date ? new Date(`${date}T00:00:00Z`).getUTCDay() : 0
 
   const bound = (axis: [number, number], side: 'lo' | 'hi') =>
     side === 'lo' ? ([axis[0], 100] as const) : ([100, axis[1]] as const)
 
   return (
     <div>
+      {date && (
+        <p id="rotation-basis" className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-sm">
+          <span className="font-medium text-foreground">주간 상대 강도 판정</span>
+          <span className="text-muted-foreground">
+            <time dateTime={date} className="tabular-nums">{date}</time> 기준
+            {weekday >= 1 && weekday <= 4 && ' · 주중 집계'}
+          </span>
+        </p>
+      )}
       <div ref={setBox} className="h-[22rem] w-full sm:h-[30rem] [&_*:focus]:outline-none">
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 8, right: 12, bottom: 24, left: 0 }}>
@@ -297,7 +308,7 @@ export function RotationChart({ assets, focusId, onFocus }: Props) {
       </div>
 
       {/* 범례 겸 선택 — 13개 꼬리가 겹치면 읽기 어려워 하나를 골라 강조한다. */}
-      <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="자산 선택">
+      <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="자산 선택" aria-describedby={date ? 'rotation-basis' : undefined}>
         {assets.map((a) => (
           <li key={a.id}>
             <button
