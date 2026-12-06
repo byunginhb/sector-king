@@ -7,7 +7,7 @@ import { NEWS_LIST_COLUMNS, rowToListItem } from '@/lib/news/dto'
 import { NewsSubscribeCta } from '@/components/news/news-subscribe-cta'
 import { GlobalTopBar } from '@/components/layout/global-top-bar'
 import { ReportKindBadge } from '@/components/news/report-kind-badge'
-import { resolveReportKind, type ReportKind } from '@/lib/news/report-kind'
+import { MONTHLY_REPORT_FILTER, resolveReportKind, type ReportKind } from '@/lib/news/report-kind'
 
 const FILTERS: { key: 'all' | ReportKind; label: string; href: string }[] = [
   { key: 'all', label: '전체', href: '/news' },
@@ -72,14 +72,16 @@ export default async function NewsListPage({
       ? kindParam
       : 'all'
   const supabase = await createClient()
-  const { data, error } = await supabase
+  const query = supabase
     .from('news_reports')
     .select(NEWS_LIST_COLUMNS)
     .eq('status', 'published')
     // 리포트 일자(report_date) 최신순. 같은 날짜 내 다중 발행이 있다면 발행 시각 desc 로 tie-break.
     .order('report_date', { ascending: false })
     .order('published_at', { ascending: false })
-    .limit(50)
+  const { data, error } = await (
+    activeKind === 'monthly' ? query.or(MONTHLY_REPORT_FILTER) : query.limit(50)
+  )
 
   const items = error
     ? []

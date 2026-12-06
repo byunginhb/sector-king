@@ -10,6 +10,7 @@ export type ReportKind = 'daily' | 'weekly' | 'monthly'
 
 export const MONTHLY_KEYWORD = '월간'
 export const WEEKLY_KEYWORD = '주간'
+export const MONTHLY_REPORT_FILTER = `cover_keywords.cs.{${MONTHLY_KEYWORD}},title.like.*${MONTHLY_KEYWORD}*`
 
 export function resolveReportKind(r: {
   coverKeywords?: string[] | null

@@ -1,10 +1,10 @@
 name: Monthly Market Report
 
-# 매월 1일 KST 08:00 (UTC 23:00 전일) — 전월 마켓 리포트를 draft 로 생성·적재.
-# 관리자가 /admin/news 에서 검토 후 발행. 자동 발행 아님(--publish 미지정).
+# 매월 2일 KST 08:17 발행. 월말 수집 지연이나 실행 실패에 대비해 3일 같은 시각에 한 번 더 확인.
+# 실패 기록은 Actions 실행 내역에서 확인하고, 자동 발행 중지는 이 워크플로우를 비활성화한다.
 on:
   schedule:
-    - cron: '0 23 1 * *' # UTC 23:00 on the 1st → KST 08:00 on the 1st
+    - cron: '17 23 1,2 * *'
   workflow_dispatch:
     inputs:
       month:
@@ -21,17 +21,24 @@ concurrency:
   group: monthly-report
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   generate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Validate required secrets
+        env:
+          NEWS_INGEST_API_KEY: ${{ secrets.NEWS_INGEST_API_KEY }}
+          INGEST_URL: ${{ secrets.INGEST_URL }}
         run: |
-          if [ -z "${{ secrets.NEWS_INGEST_API_KEY }}" ]; then
+          if [ -z "$NEWS_INGEST_API_KEY" ]; then
             echo "::error::NEWS_INGEST_API_KEY secret 미등록"; exit 1
           fi
-          if [ -z "${{ secrets.INGEST_URL }}" ]; then
+          if [ -z "$INGEST_URL" ]; then
             echo "::error::INGEST_URL secret 미등록 (예: https://sector-king.com)"; exit 1
           fi
 
@@ -41,22 +48,26 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Fetch current market snapshot
+        run: pnpm db:pull
+
       - name: Resolve target month
         id: month
+        env:
+          INPUT_MONTH: ${{ inputs.month }}
         run: |
           set -euo pipefail
-          INPUT="${{ github.event.inputs.month }}"
-          if [ -n "${INPUT}" ]; then
-            MONTH="${INPUT}"
-          else
-            # 전월 (UTC 기준 이번 달 1일에서 하루 빼면 전월 말일)
-            MONTH=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)
+          export TZ=Asia/Seoul
+          MONTH="${INPUT_MONTH:-$(date -d "$(date +%Y-%m-01) -1 day" +%Y-%m)}"
+          if [[ ! "$MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]; then
+            echo '::error::대상 월은 YYYY-MM 형식으로 입력하세요.'
+            exit 1
           fi
           echo "month=${MONTH}" >> "$GITHUB_OUTPUT"
           echo "대상 월: ${MONTH}"
@@ -65,15 +76,10 @@ jobs:
         env:
           NEWS_INGEST_API_KEY: ${{ secrets.NEWS_INGEST_API_KEY }}
           INGEST_URL: ${{ secrets.INGEST_URL }}
-          # 선택: 없으면 결정론 baseline 산문으로 폴백(파이프라인은 성공)
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+          REPORT_MONTH: ${{ steps.month.outputs.month }}
+          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish == true }}
         run: |
           set -euo pipefail
-          PUBLISH=""
-          if [ "${{ github.event.inputs.publish }}" = "true" ]; then
-            PUBLISH="--publish"
-          fi
-          pnpm tsx scripts/generate-monthly-report.ts \
-            --month="${{ steps.month.outputs.month }}" \
-            --ingest ${PUBLISH}
+          args=(--month="$REPORT_MONTH" --ingest --no-llm)
+          if [ "$PUBLISH" = true ]; then args+=(--publish); fi
+          pnpm exec tsx scripts/generate-monthly-report.ts "${args[@]}"

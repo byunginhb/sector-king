@@ -64,6 +64,8 @@ export interface MonthlyFacts {
   periodStart: string
   periodEnd: string
   tradingDays: number
+  firstSnapshotDate: string | null
+  lastSnapshotDate: string | null
   marketFirstUsd: number
   marketLastUsd: number
   marketPct: number
@@ -198,7 +200,7 @@ export function aggregateMonthly(
     const agg = aggregateSnapshots(snapshots)
 
     // 거래일 수 = 구간 내 distinct date
-    const tradingDays = new Set(snapshots.map((r) => r.date)).size
+    const snapshotDates = [...new Set(snapshots.map((r) => r.date))].sort()
 
     // 회사 메타
     const companyRows = db
@@ -391,7 +393,9 @@ export function aggregateMonthly(
     return {
       periodStart,
       periodEnd,
-      tradingDays,
+      tradingDays: snapshotDates.length,
+      firstSnapshotDate: snapshotDates[0] ?? null,
+      lastSnapshotDate: snapshotDates.at(-1) ?? null,
       marketFirstUsd: marketFirst,
       marketLastUsd: marketLast,
       marketPct: marketFirst > 0 ? ((marketLast - marketFirst) / marketFirst) * 100 : 0,

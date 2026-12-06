@@ -47,6 +47,8 @@ function sampleFacts(): MonthlyFacts {
     periodStart: '2026-06-01',
     periodEnd: '2026-06-30',
     tradingDays: 22,
+    firstSnapshotDate: '2026-06-01',
+    lastSnapshotDate: '2026-06-30',
     marketFirstUsd: 80.22e12,
     marketLastUsd: 80.43e12,
     marketPct: 0.26,

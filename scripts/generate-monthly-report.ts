@@ -42,17 +42,18 @@ function parseArgs(argv: string[]): Record<string, string | boolean> {
 
 /** 월 문자열(YYYY-MM)로 [초일, 말일] 계산. */
 function monthBounds(month: string): { start: string; end: string } {
-  const [y, m] = month.split('-').map(Number)
-  if (!y || !m || m < 1 || m > 12) {
+  if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)) {
     throw new Error(`잘못된 --month: ${month} (YYYY-MM 형식이어야 함)`)
   }
-  const lastDay = new Date(y, m, 0).getDate() // m월 0일 = m월 마지막 날
+  const [y, m] = month.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
   const pad = (n: number) => String(n).padStart(2, '0')
   return { start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-${pad(lastDay)}` }
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
+  if (args.supabase) throw new Error('리포트 적재는 --ingest를 사용하세요.')
 
   let start: string
   let end: string
@@ -67,6 +68,11 @@ async function main() {
     return
   }
   const reportDate = end
+  const publishingMonth = Boolean(args.publish && typeof args.month === 'string')
+  const todayKst = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+  if (publishingMonth && end >= todayKst) {
+    throw new Error('종료되지 않은 월의 리포트는 발행할 수 없습니다.')
+  }
 
   const dbPath = resolve(
     typeof args.db === 'string' ? args.db : 'data/hegemony.db'
@@ -74,6 +80,15 @@ async function main() {
 
   console.log(`[report] 집계 ${start} ~ ${end} (db=${dbPath})`)
   const facts = aggregateMonthly(dbPath, start, end)
+  const day = 86_400_000
+  if (publishingMonth && (
+    facts.tradingDays < 15 || !facts.firstSnapshotDate || !facts.lastSnapshotDate ||
+    Date.parse(facts.firstSnapshotDate) - Date.parse(start) > 6 * day ||
+    Date.parse(end) - Date.parse(facts.lastSnapshotDate) > 5 * day ||
+    facts.marketFirstUsd <= 0 || facts.marketLastUsd <= 0
+  )) {
+    throw new Error(`월간 시장 데이터 부족: 거래일 ${facts.tradingDays}일, ${facts.firstSnapshotDate ?? '-'} ~ ${facts.lastSnapshotDate ?? '-'}`)
+  }
   console.log(
     `[report] 거래일 ${facts.tradingDays}, 시장 ${facts.marketPct.toFixed(2)}%, ` +
       `유입 top=${facts.inflows[0]?.name ?? '-'}, 유출 top=${facts.outflows[0]?.name ?? '-'}, ` +
@@ -106,58 +121,7 @@ async function main() {
   }
   const valid = parsed.data
 
-  if (args.supabase) {
-    // 러닝 서버 없이 Supabase 에 직접 upsert (service_role). 멱등: (report_date, title).
-    const { createClient } = await import('@supabase/supabase-js')
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL
-    const serviceRole =
-      process.env.SUPABASE_SERVICE_ROLE ?? process.env.SUPABASE_SERVICE_ROLE_KEY
-    if (!url || !serviceRole) {
-      console.error('[report] --supabase 에는 NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE 필요')
-      process.exit(1)
-      return
-    }
-    const sb = createClient(url, serviceRole, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
-    const row = {
-      title: valid.title,
-      status: valid.status,
-      report_date: valid.reportDate,
-      one_line_conclusion: valid.oneLineConclusion ?? null,
-      cover_keywords: valid.coverKeywords,
-      expert_view: valid.expertView,
-      novice_view: valid.noviceView,
-      published_at: valid.status === 'published' ? new Date().toISOString() : null,
-    }
-    const { data: existing } = await sb
-      .from('news_reports')
-      .select('id')
-      .eq('report_date', valid.reportDate)
-      .eq('title', valid.title)
-      .maybeSingle()
-    if (existing?.id) {
-      const { error } = await sb.from('news_reports').update(row).eq('id', existing.id)
-      if (error) {
-        console.error('[report] Supabase update 실패:', error.message)
-        process.exit(1)
-        return
-      }
-      console.log(`[report] Supabase 갱신: id=${existing.id} status=${valid.status}`)
-    } else {
-      const { data: ins, error } = await sb
-        .from('news_reports')
-        .insert(row)
-        .select('id')
-        .single()
-      if (error || !ins) {
-        console.error('[report] Supabase insert 실패:', error?.message)
-        process.exit(1)
-        return
-      }
-      console.log(`[report] Supabase 적재: id=${ins.id} status=${valid.status}`)
-    }
-  } else if (args.ingest) {
+  if (args.ingest) {
     const key = process.env.NEWS_INGEST_API_KEY
     if (!key) {
       console.error('[report] --ingest 에는 NEWS_INGEST_API_KEY 필요')
@@ -168,7 +132,8 @@ async function main() {
       process.env.INGEST_URL ??
       process.env.NEXT_PUBLIC_SITE_URL ??
       'http://localhost:3000'
-    const url = `${base.replace(/\/$/, '')}/api/news/ingest`
+    const newsUrl = `${base.replace(/\/$/, '')}/api/news`
+    const url = `${newsUrl}/ingest`
     console.log(`[report] POST ${url} (status=${valid.status})`)
     const res = await fetch(url, {
       method: 'POST',
@@ -180,7 +145,7 @@ async function main() {
     })
     const json = (await res.json()) as {
       success: boolean
-      data?: { id: string; action: string }
+      data?: { id: string; action: string; status: string }
       error?: string
     }
     if (!res.ok || !json.success) {
@@ -191,6 +156,21 @@ async function main() {
     console.log(
       `[report] ingest 성공: id=${json.data?.id} action=${json.data?.action}`
     )
+    if (args.publish) {
+      if (json.data?.action === 'skipped' && json.data.status === 'archived') {
+        console.log('[report] 보관 처리된 리포트의 상태를 유지합니다.')
+        return
+      }
+      if (!json.data?.id || json.data.status !== 'published') {
+        throw new Error('발행 상태를 확인할 수 없습니다.')
+      }
+      const detail = await fetch(`${newsUrl}/${encodeURIComponent(json.data.id)}`)
+      const published = await detail.json() as { success: boolean; data?: { status: string; reportDate: string } }
+      if (!detail.ok || !published.success || published.data?.status !== 'published' || published.data.reportDate !== reportDate) {
+        throw new Error('공개 API에서 발행된 리포트를 확인할 수 없습니다.')
+      }
+      console.log(`[report] 공개 상세 확인: ${reportDate}`)
+    }
   } else {
     const outPath = resolve(
       typeof args.out === 'string'
