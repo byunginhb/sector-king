@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from weekly_match_checks import _all_pages, _decode, _document_text, _kind_document, check_calendar, parse_dart_page, parse_kind_page, parse_notice_page, risk_reason, review_round
+from weekly_match_checks import _all_pages, _decode, _document_text, _kind_document, check_calendar, parse_dart_page, parse_kind_page, risk_reason, review_round
 
 NOW = datetime(2026, 11, 26, 5, 45, tzinfo=timezone.utc)
 
@@ -81,13 +81,6 @@ class WeeklyMatchChecksTests(unittest.TestCase):
         pages[1] = dart_page(row(0), 101, 2, 2)
         with self.assertRaisesRegex(ValueError, 'DUPLICATE_PAGE'):
             _all_pages(read, 'https://dart.fss.or.kr', {}, parse_dart_page, 'test', 'currentPage')
-
-    def test_notice_pagination_is_complete_and_has_unique_continuous_rows(self):
-        raw = {"output": [{"rn": "101", "totCnt": "101", "noti_no": "notice", "title": "거래시간", "noti_dd": "2026/11/26"}]}
-        self.assertEqual(parse_notice_page(raw, 2)[1], 101)
-        for invalid in [{}, {"output": None}, {"output": [{**raw['output'][0], 'rn': '1'}]}]:
-            with self.assertRaises(ValueError):
-                parse_notice_page(invalid, 2)
 
     def test_known_harmless_events_and_derivative_notices_do_not_block_equity_round(self):
         for title in ['주식소각결정', '현금ㆍ현물배당결정', '기업설명회(IR) 개최', '주식선물 가격제한폭 확대', '자회사의 주요경영사항(합병)']:
@@ -165,9 +158,22 @@ class WeeklyMatchChecksTests(unittest.TestCase):
                     _kind_document(read, {'url': 'https://kind.krx.co.kr/viewer'}, '316140')
                 self.assertEqual(len(calls), 2)
 
+    harmless_notice = ("<tr><td>1</td><td>2026-11-23</td><td></td><td><a onclick=\"openDisclsViewer('20261123000001','')\" "
+                       "title='기타시장안내(자기주식 취득한도 확대 시행 안내)'>안내</a></td></tr>")
+
+    def test_empty_or_out_of_range_market_notice_list_fails_closed(self):
+        old = self.harmless_notice.replace('2026-11-23', '2024-01-02')
+        for body, code in [(kind_page(), 'MARKET_NOTICE_EMPTY'), (kind_page(old, 1), 'DISCLOSURE_DATE_OUTSIDE_REQUEST')]:
+            def read(url, data=None):
+                return body.encode() if 'investattentEtcMarket.do' in url else self.fake_fetch(url, data)
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as temporary, patch('weekly_match_checks.fetch', side_effect=read):
+                result = review_round(round_input(), Path(temporary)/'review', NOW)
+                self.assertFalse(result['approved'])
+                self.assertEqual(result['errorCode'], code)
+
     def fake_fetch(self, url, data=None):
-        if 'OPN99000001' in url:
-            return b'{"output":[]}'
+        if 'investattentEtcMarket.do' in url:
+            return kind_page(self.harmless_notice, 1).encode()
         if 'SearchCompanyIR3_M' in url:
             return b'<input id="textCrpCik" value="00000001">'
         if 'search.ax' in url:
@@ -214,6 +220,29 @@ class WeeklyMatchChecksTests(unittest.TestCase):
             with self.subTest(day=day), tempfile.TemporaryDirectory() as temporary, patch('weekly_match_checks.fetch', side_effect=read):
                 result = review_round(round_input(), Path(temporary)/'review', NOW)
                 self.assertFalse(result['approved'])
+
+    def test_kind_market_notice_blocks_only_when_it_touches_the_round_week(self):
+        def notice(acptno, title):
+            return (f'<tr><td>1</td><td>2026-11-05</td><td></td><td><a href="#viewer" '
+                    f"onclick=\"openDisclsViewer('{acptno}','')\" title='{title}'>{title}</a></td></tr>")
+        cases = [('기타시장안내(대학수학능력시험일(11.19) 거래시간 임시 변경)', '2026년 11월 19일', True),
+                 ('기타시장안내(증권시장 임시휴장 안내)', '휴장일 2026년 12월 01일', False)]
+        for title, body_date, approved in cases:
+            def read(url, data=None):
+                if 'investattentEtcMarket.do' in url:
+                    return kind_page(notice('20261105000145', title), 1).encode()
+                if 'method=search&acptno=' in url:
+                    return ('<h1>코스닥시장 </h1><select id="mainDoc"><option value="20261104001218|Y" selected>안내</option></select>').encode()
+                if 'searchContents' in url:
+                    return "parent.setPath('','https://kind.krx.co.kr/external/2026/notice.htm','');".encode()
+                if '/external/' in url:
+                    return ('<html><p>' + body_date + '</p>' + '본문' * 300 + '</html>').encode()
+                return self.fake_fetch(url, data)
+            with self.subTest(title=title), tempfile.TemporaryDirectory() as temporary, patch('weekly_match_checks.fetch', side_effect=read):
+                result = review_round(round_input(), Path(temporary)/'review', NOW)
+                self.assertEqual(result['approved'], approved, result['reasons'])
+                if not approved:
+                    self.assertEqual(result['reasons'], ['MARKET_NOTICE:KIND:20261105000145'])
 
     def test_naive_time_invalid_round_and_reused_audit_directory_fail_closed(self):
         for now, document in [(NOW.replace(tzinfo=None), round_input()), (NOW, {**round_input(), 'baseDate': 'not-a-date'})]:

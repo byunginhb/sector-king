@@ -16,12 +16,13 @@ import holidays
 
 KST = ZoneInfo('Asia/Seoul')
 CALENDAR_SOURCE = 'https://global.krx.co.kr/contents/GLB/06/0602/0602020204/GLB0602020204T1.jsp'
-BOARD_URL = 'https://open.krx.co.kr/contents/OPN/99/OPN99000001.jspx'
+# open.krx.co.kr returns 403 to all clients since 2026-12-04; KIND carries the same market-operation notices.
+MARKET_NOTICE_URL = 'https://kind.krx.co.kr/investwarn/investattentEtcMarket.do'
 KIND_URL = 'https://kind.krx.co.kr/disclosure/searchdisclosurebycorp.do'
 DART_URL = 'https://dart.fss.or.kr/dsab001/search.ax'
 HALTS_URL = 'https://kind.krx.co.kr/investwarn/tradinghaltissue.do'
 PAGE_SIZE = 100
-MAX_PAGES = 20
+MAX_PAGES = 40  # KIND market notices: ~1,900 rows per 366-day lookback
 LOOKBACK_DAYS = 366
 RISK = re.compile(r'주식분할|주식병합|주권병합|주권분할|회사분할|분할합병|회사합병|합병결정|합병계약|감자|무상증자|유상증자|상장폐지|정리매매|주권매매거래정지|매매거래정지|주식교환|주식이전|변경상장')
 MARKET = re.compile(r'휴장|거래시간|시장\s*운영|거래중단|임시휴업')
@@ -144,27 +145,6 @@ def parse_kind_page(text, page, code=None):
     if len(found) != expected or len({row['id'] for row in found}) != len(found):
         raise ValueError('KIND_ROWS_INCOMPLETE')
     return found, total, pages
-
-
-def parse_notice_page(raw, page):
-    if not isinstance(raw, dict) or not isinstance(raw.get('output'), list):
-        raise ValueError('KRX_STRUCTURE_CHANGED')
-    rows = raw['output']
-    if not rows:
-        if page == 1:
-            return [], 0, 1
-        raise ValueError('KRX_PAGE_MISSING')
-    total = int(rows[0]['totCnt'])
-    pages = _page_count(total)
-    expected = list(range((page - 1) * PAGE_SIZE + 1, min(page * PAGE_SIZE, total) + 1))
-    if ([int(row['rn']) for row in rows] != expected
-            or any(int(row['totCnt']) != total for row in rows)
-            or len({row['noti_no'] for row in rows}) != len(rows)):
-        raise ValueError('KRX_ROWS_INCOMPLETE')
-    for row in rows:
-        if not isinstance(row.get('title'), str) or not isinstance(row.get('noti_dd'), str):
-            raise ValueError('KRX_NOTICE_INVALID')
-    return rows, total, pages
 
 
 def check_calendar(round_data):
@@ -292,7 +272,8 @@ def _dart_document(read, row):
 def _kind_document(read, row, code):
     viewer = _decode(read(row['url'], None, 'kind-viewer'))
     header = re.search(r'<h1\b[^>]*>(.*?)</h1>', viewer, re.S)
-    if not header or f'({code})' not in plain(header[1]):
+    # Market-wide notices have no issuer; their header names the market division instead.
+    if not header or not (f'({code})' in plain(header[1]) if code else re.fullmatch(r'(유가증권|코스닥|코넥스)시장', plain(header[1]))):
         raise ValueError('KIND_DOCUMENT_ISSUER_MISMATCH')
     selector = re.search(r'<select\b[^>]*id=[\'"]mainDoc[\'"][^>]*>(.*?)</select>', viewer, re.S)
     if not selector:
@@ -357,24 +338,20 @@ def review_round(round_data, directory, now=None):
                 stream.write('\n')
             return report
         start = min(date.fromisoformat(round_data['baseDate']), today) - timedelta(days=LOOKBACK_DAYS)
-        page, pages, notices, expected_total = 1, 1, [], None
-        while page <= pages:
-            params = {'bld': 'OPN/05/05000000/opn05000000t1_01', 'sch_tp': 'title', 'sch_word': '',
-                      'fromdate': start.strftime('%Y%m%d'), 'todate': today.strftime('%Y%m%d'),
-                      'pagePath': '/contents/OPN/05/05000000/OPN05000000T1.jsp', 'pageSize': str(PAGE_SIZE), 'curPage': str(page)}
-            rows, total, pages = parse_notice_page(json.loads(read(BOARD_URL, params, f'krx-notices-{page}')), page)
-            if expected_total is not None and total != expected_total:
-                raise ValueError('KRX_COUNT_CHANGED')
-            expected_total = total
-            notices.extend(rows)
-            page += 1
-        if len(notices) != expected_total or len({row['noti_no'] for row in notices}) != len(notices):
-            raise ValueError('KRX_ROWS_INCOMPLETE')
+        notice_params = {'method': 'searchInvestAttentEtcMarketSub', 'forward': 'investattentEtcMarket_sub',
+                         'currentPageSize': str(PAGE_SIZE), 'marketType': '', 'searchCorpName': '', 'searchType': '',
+                         'fromDate': start.isoformat(), 'toDate': today.isoformat()}
+        notices = _all_pages(read, MARKET_NOTICE_URL, notice_params, parse_kind_page, 'kind-market-notices', 'pageIndex')
+        if not notices:
+            # The board carries ~1,900 rows a year; an empty year means an ignored query, not a quiet market.
+            raise ValueError('MARKET_NOTICE_EMPTY')
         for row in notices:
+            if not start <= date.fromisoformat(row['date']) <= today:
+                raise ValueError('DISCLOSURE_DATE_OUTSIDE_REQUEST')
             if MARKET.search(row['title']):
-                reason = risk_reason(row['title'], plain(row.get('contn', '')), round_data, date.fromisoformat(row['noti_dd'].replace('/', '-')))
+                reason = risk_reason(row['title'], _kind_document(read, row, None), round_data, date.fromisoformat(row['date']))
                 if reason:
-                    report['reasons'].append(f'{reason}:KRX:{row["noti_no"]}')
+                    report['reasons'].append(f'{reason}:KIND:{row["id"]}')
         halt_params = {'method': 'searchTradingHaltIssueSub', 'forward': 'tradinghaltissue_sub',
                        'currentPageSize': str(PAGE_SIZE), 'pageIndex': '1', 'marketType': '1'}
         halt_text = _decode(read(HALTS_URL, halt_params, 'kind-halts'))
