@@ -54,6 +54,9 @@ function monthBounds(month: string): { start: string; end: string } {
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.supabase) throw new Error('리포트 적재는 --ingest를 사용하세요.')
+  if (args.publish && (typeof args.month !== 'string' || args.start || args.end)) {
+    throw new Error('월간 리포트를 발행하려면 --month=YYYY-MM을 사용하세요.')
+  }
 
   let start: string
   let end: string
@@ -68,7 +71,7 @@ async function main() {
     return
   }
   const reportDate = end
-  const publishingMonth = Boolean(args.publish && typeof args.month === 'string')
+  const publishingMonth = Boolean(args.publish)
   const todayKst = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
   if (publishingMonth && end >= todayKst) {
     throw new Error('종료되지 않은 월의 리포트는 발행할 수 없습니다.')
