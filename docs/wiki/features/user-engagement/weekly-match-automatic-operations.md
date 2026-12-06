@@ -18,8 +18,8 @@
 게시 직전과 정산 때 `weekly_match_checks.py`가 다음 조건을 확인한다.
 
 - `holidays==0.109`의 **XKRX 금융 달력**으로 기준일과 예정 월~금 거래일을 검사한다. 공휴일·대체휴일·노동절·연말휴장이 포함된 주는 보류하고 날짜를 임의 변경하지 않는다. [원본 달력](https://github.com/vacanza/holidays/blob/v0.109/holidays/financial/korea_exchange.py)과 [KRX 기본 규정](https://global.krx.co.kr/contents/GLB/06/0602/0602020204/GLB0602020204T1.jsp)을 함께 따른다.
-- [KRX 공지](https://open.krx.co.kr/contents/OPN/05/05000000/OPN05000000T1.jsp)의 현물 휴장·시간 변경과 [KIND 현물 거래정지](https://kind.krx.co.kr/investwarn/tradinghaltissue.do?method=searchTradingHaltIssueMain)를 재조회한다. 정상 주말 때문에 비교 주 전체를 막지는 않지만, 확인되지 않은 오래된 응답을 신선한 자료로 취급하지 않는다.
-- 12개 발행인의 DART·KIND 공시를 기준일/검수일 중 이른 날 이전366일까지 전건 페이지 조회한다. 총건수·페이지·중복·종목 식별을 검사한다. 정상적인 0건과 오류/잘못된 페이지를 구분한다. 원천당20페이지 상한을 넘으면 보류한다.
+- [KIND 기타 시장안내](https://kind.krx.co.kr/investwarn/investattentEtcMarket.do?method=searchInvestAttentEtcMarketMain)의 현물 휴장·시간 변경과 [KIND 현물 거래정지](https://kind.krx.co.kr/investwarn/tradinghaltissue.do?method=searchTradingHaltIssueMain)를 재조회한다. 2026-12-04부터 KRX 공지 게시판(open.krx.co.kr)이 모든 요청에 403을 돌려줘 KIND로 바꿨다. KIND에는 거래시간 변경 공지가 실리지만 법정 휴장일 공지는 실리지 않으므로, 법정 휴장은 `holidays` 라이브러리 달력이 맡는다. 고정 버전 이후 정부가 새로 지정한 임시공휴일은 이 검수가 잡지 못한다. 영문 KRX 휴장일 데이터도 같은 시기부터 403이다. 그런 날이 기준일·종료일이면 정산의 정규장 종가 확인이 실패해 결과를 확정하지 않고 보류하며, 주중 휴장이면 비교 산식은 그대로 유효하다. 시장 공지 목록이 0건이거나 요청 기간 밖의 행이 섞이면 보류한다. 정상 주말 때문에 비교 주 전체를 막지는 않지만, 확인되지 않은 오래된 응답을 신선한 자료로 취급하지 않는다.
+- 12개 발행인의 DART·KIND 공시를 기준일/검수일 중 이른 날 이전366일까지 전건 페이지 조회한다. 총건수·페이지·중복·종목 식별을 검사한다. 정상적인 0건과 오류/잘못된 페이지를 구분한다. 원천당 40페이지 상한을 넘으면 보류한다.
 - 분할·병합·합병·감자·증자·상장폐지·현물 정지·변경상장처럼 가격 단위나 구성 비교에 영향을 주는 사건은 **구조화된 실제 사건일**과 비교 기간을 대조한다. 문서 작성일이나 본문 속 임의의 최신 날짜로 안전 판정을 내리지 않는다. 모호하면 보류한다. 단주 자기주식 소각·현금배당 지급·IR·주식선물 공시는 현물 분할·병합과 구분한다.
 - 종가는 기존 Yahoo 무보정 일봉과 Npay `regularMarketClosingPrice`를 대조한다. [정규장 종가와 애프터마켓 포함 최종가](https://help.pay.naver.com/faq/content.help?faqId=18245)를 혼용하지 않는다. 필수 종목·날짜·통화·양수 거래량·기준가 변경·split 검사도 유지한다.
 
