@@ -31,9 +31,13 @@ import { CompanyIndustryIcon } from '@/components/company-industry-icon'
 
 interface StockDetailPageProps {
   ticker: string
+  tickerLabel?: string
   /** SSR/메타데이터에서 미리 알고 있는 표시명 (헤더·워치 토글 초기 표기용) */
   initialName?: string | null
   initialNameKo?: string | null
+  listingName?: { name: string; nameEn: string }
+  listingNotice?: React.ReactNode
+  sectorComparison?: React.ReactNode
   /**
    * 데이터 도착 전 본문 자리에 넣을 서버 렌더링 노드(`StockSeoFacts`).
    *
@@ -52,21 +56,25 @@ interface StockDetailPageProps {
  */
 export function StockDetailPage({
   ticker,
+  tickerLabel = ticker,
   initialName,
   initialNameKo,
+  listingName,
+  listingNotice,
+  sectorComparison,
   children,
 }: StockDetailPageProps) {
   const { data, isLoading, error } = useCompany(ticker)
 
   const company = data?.company
-  const displayName = company?.nameKo || company?.name || initialNameKo || initialName || ticker
-  const subName = company?.name ?? initialName ?? ''
+  const displayName = listingName?.name || company?.nameKo || company?.name || initialNameKo || initialName || ticker
+  const subName = listingName?.nameEn ?? company?.name ?? initialName ?? ''
 
   return (
     <div className="min-h-screen">
       <GlobalTopBar
         hasPageHeading
-        shareTitle={`${displayName} (${ticker}) | Sector King`}
+        shareTitle={`${displayName} (${tickerLabel}) | Sector King`}
         shareDescription={`${displayName}의 시가총액·섹터 지배력·패권 점수 분석`}
       />
 
@@ -87,9 +95,10 @@ export function StockDetailPage({
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground truncate">
                 {displayName}
               </h1>
-              <span className="text-muted-foreground text-lg font-normal">({ticker})</span>
+              <span className="text-muted-foreground text-lg font-normal">({tickerLabel})</span>
               <RegionBadge ticker={ticker} />
             </div>
+            {listingNotice}
             {/* 한 줄 설명 — 이름 바로 아래. 없으면 렌더하지 않는다(상세는
                 아래에 섹터 칩이 따로 있어 폴백이 필요 없다). */}
             {data?.summaryKo && (
@@ -107,7 +116,7 @@ export function StockDetailPage({
 
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <ShareButton
-              title={`${displayName} (${ticker}) | Sector King`}
+              title={`${displayName} (${tickerLabel}) | Sector King`}
               description={`${displayName}의 시가총액·섹터 지배력·패권 점수 분석`}
             />
             <WatchStarToggle
@@ -123,13 +132,16 @@ export function StockDetailPage({
         {!isLoading && (error || !data) && (
           <StockDetailError message="종목 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." />
         )}
+        {(isLoading || !data) && sectorComparison && (
+          <div className="mt-6">{sectorComparison}</div>
+        )}
         {!isLoading && data && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25 }}
           >
-            <StockInsights ticker={ticker} data={data} />
+            <StockInsights ticker={ticker} data={data} sectorComparison={sectorComparison} />
           </motion.div>
         )}
       </main>
@@ -141,9 +153,11 @@ export function StockDetailPage({
 function StockInsights({
   ticker,
   data,
+  sectorComparison,
 }: {
   ticker: string
   data: CompanyDetailResponse
+  sectorComparison?: React.ReactNode
 }) {
   const { data: insights, isLoading: insightsLoading } = useCompanyInsights(ticker)
 
@@ -152,6 +166,7 @@ function StockInsights({
       {/* 메인 컬럼 */}
       <div className="space-y-6">
         <InsightHero ticker={ticker} data={data} />
+        {sectorComparison}
         <ShortLongScores data={data} scoreHistory={insights?.scoreHistory} />
         <StockDcfSection dcf={data.dcf} currentPriceUsd={data.snapshot?.price ?? null} />
         <SignalSummary data={data} insights={insights} />

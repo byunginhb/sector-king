@@ -13,7 +13,10 @@ import type { StockServerFacts } from '@/lib/stock-server'
  * 표시 통화는 USD 고정 — 사용자 통화 토글은 클라이언트 상태라 서버가 알 수 없다.
  * 그래서 값에 통화 기호를 명시한다(하이드레이션 후에는 사용자 설정 통화로 표시된다).
  */
-export function StockSeoFacts({ facts }: { facts: StockServerFacts }) {
+export function StockSeoFacts({ facts, tickerLabel = facts.ticker }: {
+  facts: StockServerFacts
+  tickerLabel?: string
+}) {
   const displayName = facts.nameKo || facts.name
   const sectorText =
     facts.sectors.length > 0
@@ -44,7 +47,7 @@ export function StockSeoFacts({ facts }: { facts: StockServerFacts }) {
   return (
     <section className="space-y-6">
       <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-        {displayName}({facts.ticker})은(는) 섹터킹에서 {sectorText} 섹터로 분류된 종목입니다.
+        {displayName}({tickerLabel})은(는) 섹터킹에서 {sectorText} 섹터로 분류된 종목입니다.
         {facts.marketCapUsd
           ? ` ${facts.date ?? '최신 거래일'} 기준 시가총액은 ${formatMarketCap(facts.marketCapUsd)} 입니다.`
           : ''}{' '}
@@ -55,7 +58,7 @@ export function StockSeoFacts({ facts }: { facts: StockServerFacts }) {
       <div className="sk-card overflow-x-auto p-5">
         <table className="w-full min-w-[30rem] text-sm">
           <caption className="mb-3 text-left text-xs text-muted-foreground">
-            {displayName}({facts.ticker}) 핵심 수치 — {facts.date ?? '기준일 미상'} 기준 · 갱신{' '}
+            {displayName}({tickerLabel}) 핵심 수치 — {facts.date ?? '기준일 미상'} 기준 · 갱신{' '}
             {UPDATE_CADENCE} · 출처 {DATA_SOURCE}
           </caption>
           <tbody>
