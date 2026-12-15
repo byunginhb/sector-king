@@ -10,6 +10,12 @@ import { DATA_SOURCE, UPDATE_CADENCE } from '@/lib/site-facts'
 import { formatMarketCap, formatPrice, formatPriceChange } from '@/lib/format'
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://sector-king.com'
+const HBM_TITLE = 'HBM 관련주: 한국·미국 메모리 제조사 비교'
+const HBM_PRODUCTS = new Map([
+  ['005930.KS', 'https://news.samsung.com/global/samsung-ships-industry-first-commercial-hbm4-with-ultimate-performance-for-ai-computing'],
+  ['000660.KS', 'https://product.skhynix.com/products/dram/hbm.go'],
+  ['MU', 'https://www.micron.com/products/memory/hbm'],
+])
 
 /**
  * `/sectors/{id}` — 섹터 상세.
@@ -43,8 +49,10 @@ export async function generateMetadata({
     .slice(0, 3)
     .map((c) => c.nameKo || c.name)
     .join(', ')
-  const title = `${sector.name} 섹터 대표 종목과 시가총액`
-  const description = `${sector.name} 섹터에 속한 한국·미국 상장 종목 ${sector.companies.length}곳의 시가총액과 등락을 정리했습니다. 대표 종목: ${top}. ${UPDATE_CADENCE} 갱신.`
+  const title = sector.id === 'hbm' ? HBM_TITLE : `${sector.name} 섹터 대표 종목과 시가총액`
+  const description = sector.id === 'hbm'
+    ? `${top} 등 섹터킹이 추적하는 HBM 관련주의 시가총액과 등락률을 비교합니다. 각 제조사의 HBM 제품 자료를 확인할 수 있습니다.`
+    : `${sector.name} 섹터에 속한 한국·미국 상장 종목 ${sector.companies.length}곳의 시가총액과 등락을 정리했습니다. 대표 종목: ${top}. ${UPDATE_CADENCE} 갱신.`
 
   return {
     title,
@@ -74,7 +82,9 @@ export default async function SectorPage({
     .join(', ')
   const krCount = sector.companies.filter((c) => c.isKorean).length
   const usCount = sector.companies.length - krCount
-  const shareTitle = `${sector.name} 섹터 대표 종목과 시가총액 | Sector King`
+  const isHbm = sector.id === 'hbm'
+  const heading = isHbm ? HBM_TITLE : `${sector.name} 섹터 — 대표 종목과 시가총액`
+  const shareTitle = `${isHbm ? HBM_TITLE : `${sector.name} 섹터 대표 종목과 시가총액`} | Sector King`
   const shareDescription = `${sector.name} 섹터 ${sector.companies.length}종목의 시가총액과 등락 — 대표 종목 ${top3}`
 
   return (
@@ -120,12 +130,18 @@ export default async function SectorPage({
         <header className="max-w-3xl">
           <div className="flex items-start justify-between gap-3">
             <h1 className="min-w-0 font-display text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-3xl">
-              {sector.name} 섹터 — 대표 종목과 시가총액
+              {heading}
             </h1>
             <div className="shrink-0 lg:hidden">
               <ShareButton title={shareTitle} description={shareDescription} />
             </div>
           </div>
+          {isHbm && (
+            <p className="mt-3 text-sm leading-relaxed text-foreground">
+              HBM(고대역폭 메모리)은 D램을 쌓아 대량의 데이터를 빠르게 전달하는 메모리입니다.
+              이 표는 섹터킹이 추적하는 HBM 제조사를 비교합니다. 각 기업의 제품 페이지에서 HBM 사업을 확인할 수 있습니다.
+            </p>
+          )}
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             {sector.name} 섹터에는 섹터킹이 추적하는 종목 {sector.companies.length}곳
             {krCount > 0 && usCount > 0
@@ -161,31 +177,40 @@ export default async function SectorPage({
               </tr>
             </thead>
             <tbody>
-              {sector.companies.map((company) => (
-                <tr key={company.ticker} className="border-b border-border-subtle last:border-0">
-                  <td className="py-2 pr-4">
-                    <Link
-                      href={`/stock/${company.ticker}`}
-                      className="text-info hover:underline"
-                    >
-                      {company.nameKo || company.name}
-                    </Link>
-                  </td>
-                  <td className="py-2 pr-4 font-mono text-xs text-muted-foreground">
-                    {company.ticker}
-                  </td>
-                  <td className="py-2 pr-4 text-muted-foreground">
-                    {company.isKorean ? '한국' : '미국'}
-                  </td>
-                  <td className="py-2 pr-4 text-foreground">
-                    {formatMarketCap(company.marketCapUsd)}
-                  </td>
-                  <td className="py-2 pr-4 text-foreground">{formatPrice(company.priceUsd)}</td>
-                  <td className="py-2 pr-4 text-foreground">
-                    {formatPriceChange(company.priceChangePct)}
-                  </td>
-                </tr>
-              ))}
+              {sector.companies.map((company) => {
+                const productUrl = isHbm ? HBM_PRODUCTS.get(company.ticker) : null
+                return (
+                  <tr key={company.ticker} className="border-b border-border-subtle last:border-0">
+                    <td className="py-2 pr-4">
+                      <Link href={`/stock/${company.ticker}`} className="text-info hover:underline">
+                        {company.nameKo || company.name}
+                      </Link>
+                      {productUrl && (
+                        <a
+                          href={productUrl}
+                          aria-label={`${company.nameKo || company.name} HBM 제품 자료`}
+                          className="mt-1 block w-fit text-xs text-muted-foreground underline hover:text-foreground"
+                        >
+                          HBM 제품 자료
+                        </a>
+                      )}
+                    </td>
+                    <td className="py-2 pr-4 font-mono text-xs text-muted-foreground">
+                      {company.ticker}
+                    </td>
+                    <td className="py-2 pr-4 text-muted-foreground">
+                      {company.isKorean ? '한국' : '미국'}
+                    </td>
+                    <td className="py-2 pr-4 text-foreground">
+                      {formatMarketCap(company.marketCapUsd)}
+                    </td>
+                    <td className="py-2 pr-4 text-foreground">{formatPrice(company.priceUsd)}</td>
+                    <td className="py-2 pr-4 text-foreground">
+                      {formatPriceChange(company.priceChangePct)}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
