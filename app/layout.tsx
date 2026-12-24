@@ -8,6 +8,7 @@ import { WebSiteJsonLd } from '@/components/json-ld'
 import { Footer } from '@/components/footer'
 import { GateProvider } from '@/components/gate/gate-provider'
 import { PreviewBanner } from '@/components/gate/preview-banner'
+import { VisitTracker } from '@/components/visit-tracker'
 import { getPolicyMap } from '@/lib/permissions/policy-store'
 import 'driver.js/dist/driver.css'
 import './globals.css'
@@ -200,6 +201,8 @@ export default async function RootLayout({
             쿠키가 없으면 아무것도 렌더하지 않으므로 일반 사용자에겐 비용 0. */}
         <PreviewBanner />
         <SpeedInsights />
+        {/* 자체 방문 집계 비콘 (Supabase 일별 테이블). 쿠키를 쓰지 않는다. */}
+        <VisitTracker />
       </body>
       {GA_MEASUREMENT_ID ? <GoogleAnalytics gaId={GA_MEASUREMENT_ID} /> : null}
     </html>

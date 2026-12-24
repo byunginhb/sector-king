@@ -18,7 +18,7 @@ export const metadata = {
   alternates: { canonical: `${BASE_URL}/privacy` },
 }
 
-const UPDATED_AT = '2026년 8월 24일'
+const UPDATED_AT = '2026년 12월 23일'
 
 export default function PrivacyPage() {
   return (
@@ -102,6 +102,15 @@ export default function PrivacyPage() {
               위해 쿠키와 로컬 스토리지를 사용합니다. 이용자는 브라우저 설정을 통해
               쿠키 저장을 거부할 수 있으나, 이 경우 일부 기능 이용이 제한될 수
               있습니다.
+            </p>
+            <p className="mt-2 text-muted-foreground">
+              서비스 개선을 위해 방문 통계를 집계합니다. Google Analytics는 자체
+              쿠키로 이용 현황을 수집하며, 이와 별도로 서비스는 일별 방문자 수,
+              페이지별 조회 수, 유입 경로(검색·직접·외부 링크·광고)를 합산한 숫자로만
+              자체 저장합니다. 자체 집계에는 쿠키를 쓰지 않고, IP 주소와 브라우저
+              정보는 날짜마다 바뀌는 일회성 식별값을 만드는 데만 사용한 뒤 저장하지
+              않습니다. 이 식별값은 하루가 지나면 삭제되며 개인을 식별하거나 날짜를
+              넘어 추적하는 데 쓸 수 없습니다.
             </p>
           </section>
 
