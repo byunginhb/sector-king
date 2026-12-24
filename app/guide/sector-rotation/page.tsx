@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { GuideArticle } from '@/components/guide/guide-article'
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     '섹터 로테이션이란? 같은 기간 섹터별 변화율과 상대 강도를 비교하는 방법, 두 섹터가 모두 상승하는 예시, 실제 자금 이동과 구분해야 할 한계를 설명합니다.',
   alternates: { canonical: `${BASE_URL}/guide/${SLUG}` },
   openGraph: {
+    images: [homeImage],
     title: `${TITLE} | Sector King`,
     description: LEAD,
     url: `${BASE_URL}/guide/${SLUG}`,

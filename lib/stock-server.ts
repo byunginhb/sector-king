@@ -23,6 +23,8 @@ export interface StockServerSummary {
   ticker: string
   name: string
   nameKo: string | null
+  /** 최신 스냅샷 기준일 (YYYY-MM-DD). */
+  date: string | null
   /** USD 정규화된 시가총액 (없으면 null) */
   marketCapUsd: number | null
 }
@@ -37,8 +39,6 @@ export interface StockServerSummary {
  * 가격성 필드는 전부 `toUsd(value, ticker)` 로 변환해서 반환한다.
  */
 export interface StockServerFacts extends StockServerSummary {
-  /** 최신 스냅샷 기준일 (YYYY-MM-DD). */
-  date: string | null
   priceUsd: number | null
   /** 전일 대비 등락율(%). daily_snapshots.price_change 는 이미 % 라 통화 변환 불요. */
   priceChangePct: number | null
@@ -71,7 +71,7 @@ export async function getStockSummary(ticker: string): Promise<StockServerSummar
   if (company.length === 0) return null
 
   const snapshot = await db
-    .select({ marketCap: dailySnapshots.marketCap })
+    .select({ date: dailySnapshots.date, marketCap: dailySnapshots.marketCap })
     .from(dailySnapshots)
     .where(eq(dailySnapshots.ticker, ticker))
     .orderBy(desc(dailySnapshots.date))
@@ -83,6 +83,7 @@ export async function getStockSummary(ticker: string): Promise<StockServerSummar
     ticker: company[0].ticker,
     name: company[0].name,
     nameKo: company[0].nameKo,
+    date: snapshot[0]?.date ?? null,
     marketCapUsd: rawMarketCap != null ? toUsd(rawMarketCap, ticker) : null,
   }
 }
@@ -99,7 +100,6 @@ export async function getStockFacts(ticker: string): Promise<StockServerFacts | 
 
   const [snapshot] = await db
     .select({
-      date: dailySnapshots.date,
       price: dailySnapshots.price,
       priceChange: dailySnapshots.priceChange,
       week52High: dailySnapshots.week52High,
@@ -138,7 +138,6 @@ export async function getStockFacts(ticker: string): Promise<StockServerFacts | 
 
   return {
     ...summary,
-    date: snapshot?.date ?? null,
     priceUsd: usd(snapshot?.price),
     priceChangePct: snapshot?.priceChange ?? null,
     week52HighUsd: usd(snapshot?.week52High),

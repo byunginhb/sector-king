@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import { GlobalFlowPage } from '@/components/global-flow/global-flow-page'
 import { BreadcrumbJsonLd, DatasetJsonLd } from '@/components/json-ld'
@@ -14,7 +15,7 @@ const description =
 export const metadata: Metadata = {
   title,
   description,
-  openGraph: { title: `${title} | Sector King`, description, url: `${BASE_URL}/global-flow` },
+  openGraph: { images: [homeImage], title: `${title} | Sector King`, description, url: `${BASE_URL}/global-flow` },
   twitter: { card: 'summary_large_image', title: `${title} | Sector King`, description },
   alternates: { canonical: `${BASE_URL}/global-flow` },
 }

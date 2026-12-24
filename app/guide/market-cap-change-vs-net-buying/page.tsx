@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { GuideArticle } from '@/components/guide/guide-article'
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     '시가총액 변화는 주가 × 주식수의 변화이고 순매수는 실제 체결된 매수·매도 차액입니다. 섹터킹의 자금 흐름 지표가 어느 쪽이며 왜 그렇게 계산하는지, 어떻게 읽어야 하는지 설명합니다.',
   alternates: { canonical: `${BASE_URL}/guide/${SLUG}` },
   openGraph: {
+    images: [homeImage],
     title: `${TITLE} | Sector King`,
     description: LEAD,
     url: `${BASE_URL}/guide/${SLUG}`,

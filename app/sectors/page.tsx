@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { WeeklyMatchHome } from '@/components/weekly-match/weekly-match-home'
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: `${BASE_URL}/sectors` },
-  openGraph: { title: `${title} | Sector King`, description, url: `${BASE_URL}/sectors` },
+  openGraph: { images: [homeImage], title: `${title} | Sector King`, description, url: `${BASE_URL}/sectors` },
   twitter: { card: 'summary_large_image', title: `${title} | Sector King`, description },
 }
 

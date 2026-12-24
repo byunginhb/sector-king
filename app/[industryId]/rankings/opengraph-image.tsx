@@ -2,7 +2,7 @@ import { getAllIndustries } from '@/lib/industry'
 import { renderOgImage, OG_SIZE, OG_CONTENT_TYPE } from '@/lib/og-image'
 
 export const runtime = 'nodejs'
-export const alt = '산업 점수 랭킹'
+export const alt = 'Sector King — 산업별 단기·장기 점수 랭킹'
 export const size = OG_SIZE
 export const contentType = OG_CONTENT_TYPE
 

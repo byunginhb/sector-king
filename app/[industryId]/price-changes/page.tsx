@@ -1,3 +1,4 @@
+import { industryImage } from '@/lib/og-metadata'
 import { Suspense, cache } from 'react'
 import type { Metadata } from 'next'
 import { getAllIndustries } from '@/lib/industry'
@@ -28,6 +29,7 @@ export async function generateMetadata({
     title,
     description,
     openGraph: {
+      images: [industryImage(industryId, industry.name)],
       title: `${title} | Sector King`,
       description,
       url: `${BASE_URL}/${industryId}/price-changes`,

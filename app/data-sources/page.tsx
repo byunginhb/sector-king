@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { GuideArticle } from '@/components/guide/guide-article'
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     '섹터킹이 사용하는 데이터 출처(Yahoo Finance, 한경 컨센서스, FRED)와 각각의 수집 주기, 자체 산출 지표의 범위, 그리고 데이터의 한계를 공개합니다.',
   alternates: { canonical: `${BASE_URL}/data-sources` },
   openGraph: {
+    images: [homeImage],
     title: `${TITLE} | Sector King`,
     description: LEAD,
     url: `${BASE_URL}/data-sources`,

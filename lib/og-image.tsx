@@ -1,155 +1,132 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { ImageResponse } from 'next/og'
+import { SectorKingLogo } from '@/components/logo'
+import { OgSectorMap } from './og-sector-map'
+import { OG_SIZE } from './og-metadata'
 
-/** OG 이미지 공통 사양 (신규 페이지 opengraph-image 들이 재사용). */
-export const OG_SIZE = { width: 1200, height: 630 }
-export const OG_CONTENT_TYPE = 'image/png'
+export { OG_SIZE, OG_CONTENT_TYPE } from './og-metadata'
 
-async function loadFont(): Promise<ArrayBuffer> {
-  const css = await (
-    await fetch(
-      'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700&display=swap',
-      {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-        },
-      }
-    )
-  ).text()
-  const match = css.match(/src:\s*url\(([^)]+)\)\s*format\('(opentype|truetype|woff)'\)/)
-  const url = match?.[1]
-  if (!url) throw new Error('Font URL not found')
-  const res = await fetch(url)
-  return res.arrayBuffer()
-}
+// 빌드와 동적 이미지 모두 같은 로컬 글꼴을 사용한다. Satori는 WOFF2를 지원하지 않는다.
+const fonts = Promise.all([
+  readFile(join(process.cwd(), 'node_modules/pretendard/dist/web/static/woff/Pretendard-Bold.woff')),
+  readFile(
+    join(process.cwd(), 'node_modules/@fontsource/fraunces/files/fraunces-latin-700-normal.woff')
+  ),
+])
 
 interface OgImageOptions {
-  /** 작은 상단 라벨 (예: SECTOR KING PICK) */
   eyebrow?: string
-  /** 큰 제목 */
   title: string
-  /** 부제 */
   subtitle?: string
-  /** 하단 태그 칩 */
   tags?: string[]
 }
 
-/** 다크 그라데이션 + 제목/부제/태그의 공통 OG 이미지를 생성한다. */
-export async function renderOgImage({
-  eyebrow,
-  title,
-  subtitle,
-  tags = [],
-}: OgImageOptions) {
-  const fontData = await loadFont()
-
+export async function renderOgImage({ eyebrow, title, subtitle, tags = [] }: OgImageOptions) {
+  const [pretendard, fraunces] = await fonts
+  const lines = title.trim().split('\n')
+  const length = Math.max(...lines.map((line) => Array.from(line).length))
+  // 짧은 종목명은 한 줄에, 긴 리포트 제목은 최대 세 줄에 맞춘다.
+  const fontSize = length > 28 ? 39 : length > 14 ? 51 : Math.min(88, Math.floor(660 / length))
   return new ImageResponse(
-    (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)',
-          fontFamily: 'Noto Sans KR',
-          padding: '64px',
-        }}
-      >
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        width: '100%',
+        height: '100%',
+        padding: '52px 68px',
+        backgroundColor: '#0c121c',
+        color: '#f6f4ed',
+        fontFamily: 'Pretendard',
+        fontWeight: 700,
+      }}
+    >
+      <OgSectorMap />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: '#f5b84a' }}>
+        <SectorKingLogo size={52} />
         <div
           style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: '4px',
-            background: 'linear-gradient(90deg, #C68A28, #E5B14C, #C68A28)',
             display: 'flex',
+            fontFamily: 'Fraunces',
+            fontSize: 40,
+            letterSpacing: -1.6,
+            color: '#f6f4ed',
           }}
-        />
-
-        {eyebrow ? (
+        >
+          Sector King
+        </div>
+      </div>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          flex: 1,
+          width: 570,
+        }}
+      >
+        {eyebrow && (
           <div
             style={{
-              fontSize: '24px',
-              letterSpacing: '0.18em',
-              fontWeight: 700,
-              color: '#E5B14C',
-              marginBottom: '20px',
               display: 'flex',
+              fontSize: 24,
+              letterSpacing: 2,
+              color: '#f5b84a',
+              marginBottom: 18,
             }}
           >
             {eyebrow}
           </div>
-        ) : null}
-
-        <div
-          style={{
-            fontSize: '64px',
-            fontWeight: 800,
-            color: '#f1f5f9',
-            textAlign: 'center',
-            display: 'flex',
-            lineHeight: 1.15,
-          }}
-        >
-          {title}
-        </div>
-
-        {subtitle ? (
+        )}
+        {lines.map((line, index) => (
+          <div
+            key={index}
+            style={{
+              display: 'flex',
+              fontSize,
+              letterSpacing: '-0.045em',
+              lineHeight: 1.15,
+              lineClamp: 3,
+            }}
+          >
+            {line}
+          </div>
+        ))}
+        {subtitle && (
           <div
             style={{
-              fontSize: '30px',
-              fontWeight: 500,
-              color: '#cbd5e1',
-              marginTop: '20px',
-              textAlign: 'center',
               display: 'flex',
+              fontSize: 29,
+              letterSpacing: -1,
+              lineHeight: 1.35,
+              marginTop: 22,
+              color: '#becada',
             }}
           >
             {subtitle}
           </div>
-        ) : null}
-
-        {tags.length > 0 ? (
-          <div style={{ display: 'flex', gap: '12px', marginTop: '40px' }}>
-            {tags.map((tag) => (
-              <div
-                key={tag}
-                style={{
-                  padding: '8px 20px',
-                  borderRadius: '9999px',
-                  border: '1px solid #334155',
-                  color: '#cbd5e1',
-                  fontSize: '18px',
-                  display: 'flex',
-                }}
-              >
-                {tag}
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '28px',
-            color: '#64748b',
-            fontSize: '18px',
-            fontWeight: 700,
-            display: 'flex',
-          }}
-        >
-          Sector King · sector-king.com
-        </div>
+        )}
       </div>
-    ),
+      <div
+        style={{
+          display: 'flex',
+          fontSize: 24,
+          color: '#92a5bb',
+          letterSpacing: -0.4,
+          width: 610,
+          lineClamp: 1,
+        }}
+      >
+        {tags.length ? tags.join('  ·  ') : 'sector-king.com'}
+      </div>
+    </div>,
     {
       ...OG_SIZE,
-      fonts: [{ name: 'Noto Sans KR', data: fontData, weight: 700, style: 'normal' }],
+      fonts: [
+        { name: 'Pretendard', data: pretendard, weight: 700 },
+        { name: 'Fraunces', data: fraunces, weight: 700 },
+      ],
     }
   )
 }
