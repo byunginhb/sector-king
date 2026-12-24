@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { GuideArticle } from '@/components/guide/guide-article'
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     '섹터킹의 콘텐츠 제작 방식(자동 계산·AI 초안·사람 검수 구분), 이해상충 여부, 투자 권유가 아니라는 고지, 오류 정정 방침을 공개합니다.',
   alternates: { canonical: `${BASE_URL}/editorial-policy` },
   openGraph: {
+    images: [homeImage],
     title: `${TITLE} | Sector King`,
     description: LEAD,
     url: `${BASE_URL}/editorial-policy`,

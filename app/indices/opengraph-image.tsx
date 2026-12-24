@@ -1,7 +1,7 @@
 import { renderOgImage, OG_SIZE, OG_CONTENT_TYPE } from '@/lib/og-image'
 
 export const runtime = 'nodejs'
-export const alt = '세계 주요 지수 — 주요 국가 대표 지수'
+export const alt = 'Sector King — 세계 주요 지수의 등락과 52주 위치'
 export const size = OG_SIZE
 export const contentType = OG_CONTENT_TYPE
 

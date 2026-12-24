@@ -2,14 +2,14 @@ import { getPublishedNewsById } from '@/lib/news/public'
 import { renderOgImage, OG_SIZE, OG_CONTENT_TYPE } from '@/lib/og-image'
 
 export const runtime = 'nodejs'
-export const alt = 'Sector King 마켓 리포트'
+export const alt = 'Sector King — 마켓 리포트와 섹터별 자금 흐름 해설'
 export const size = OG_SIZE
 export const contentType = OG_CONTENT_TYPE
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** 64px 제목이 3줄을 넘기지 않는 길이. 넘으면 말줄임. */
+/** 공유 카드의 긴 제목은 세 줄 안에서 읽을 수 있도록 줄인다. */
 const TITLE_MAX = 46
 
 function clampTitle(title: string): string {

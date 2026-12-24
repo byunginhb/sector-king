@@ -1,134 +1,14 @@
-import { ImageResponse } from 'next/og'
+import { homeImage } from '@/lib/og-metadata'
+import { renderOgImage, OG_SIZE, OG_CONTENT_TYPE } from '@/lib/og-image'
 
 export const runtime = 'nodejs'
-export const alt = 'Sector King - 산업별 투자 패권 지도'
-export const size = { width: 1200, height: 630 }
-export const contentType = 'image/png'
+export const alt = homeImage.alt
+export const size = OG_SIZE
+export const contentType = OG_CONTENT_TYPE
 
-async function loadFont(): Promise<ArrayBuffer> {
-  const css = await (
-    await fetch('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700&display=swap', {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_15_7) AppleWebKit/537.36' },
-    })
-  ).text()
-  const match = css.match(/src:\s*url\(([^)]+)\)\s*format\('(opentype|truetype|woff)'\)/)
-  const url = match?.[1]
-  if (!url) throw new Error('Font URL not found')
-  const res = await fetch(url)
-  return res.arrayBuffer()
-}
-
-export default async function OgImage() {
-  const fontData = await loadFont()
-
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)',
-          fontFamily: 'Noto Sans KR',
-        }}
-      >
-        {/* Top gradient accent */}
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: '4px',
-            background: 'linear-gradient(90deg, #3b82f6, #0ea5e9, #3b82f6)',
-            display: 'flex',
-          }}
-        />
-
-        {/* Main content */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '16px',
-          }}
-        >
-          <div
-            style={{
-              fontSize: '72px',
-              fontWeight: 800,
-              color: '#3b82f6',
-              display: 'flex',
-            }}
-          >
-            Sector King
-          </div>
-
-          <div
-            style={{
-              fontSize: '32px',
-              color: '#94a3b8',
-              fontWeight: 500,
-              display: 'flex',
-            }}
-          >
-            산업별 투자 패권 지도
-          </div>
-        </div>
-
-        {/* Tags */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '12px',
-            marginTop: '48px',
-          }}
-        >
-          {['시가총액 분석', '자금 흐름', '가격 변화율', '섹터 지배력'].map((tag) => (
-            <div
-              key={tag}
-              style={{
-                padding: '8px 20px',
-                borderRadius: '9999px',
-                border: '1px solid #334155',
-                color: '#cbd5e1',
-                fontSize: '18px',
-                display: 'flex',
-              }}
-            >
-              {tag}
-            </div>
-          ))}
-        </div>
-
-        {/* Domain */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '24px',
-            color: '#475569',
-            fontSize: '16px',
-            display: 'flex',
-          }}
-        >
-          sector-king.com
-        </div>
-      </div>
-    ),
-    {
-      ...size,
-      fonts: [
-        {
-          name: 'Noto Sans KR',
-          data: fontData,
-          weight: 700,
-          style: 'normal',
-        },
-      ],
-    }
-  )
+export default function OgImage() {
+  return renderOgImage({
+    title: '시장의 돈이\n어디로 흐르는가.',
+    subtitle: '한국·미국 주식의 섹터별 시가총액 변화',
+  })
 }

@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { GuideArticle } from '@/components/guide/guide-article'
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     '주식·채권·금·달러·비트코인 사이 자금 흐름을 읽는 법 — 연준 순유동성, 자산군 시가 가치 변화, 스테이블코인·MMF·ETF 순설정, 상대 회전 그래프(RRG) 해석과 흔한 오해.',
   alternates: { canonical: `${BASE_URL}/guide/${SLUG}` },
   openGraph: {
+    images: [homeImage],
     title: `${TITLE} | Sector King`,
     description: LEAD,
     url: `${BASE_URL}/guide/${SLUG}`,

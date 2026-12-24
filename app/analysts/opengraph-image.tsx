@@ -1,7 +1,7 @@
 import { renderOgImage, OG_SIZE, OG_CONTENT_TYPE } from '@/lib/og-image'
 
 export const runtime = 'nodejs'
-export const alt = '애널리스트 성적표 — 목표주가 예측력 검증'
+export const alt = 'Sector King — 애널리스트 성적표와 목표주가 예측 검증'
 export const size = OG_SIZE
 export const contentType = OG_CONTENT_TYPE
 

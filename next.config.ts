@@ -69,6 +69,11 @@ const nextConfig: NextConfig = {
   // Vercel serverless function에 data 폴더 포함
   outputFileTracingIncludes: {
     '/api/**/*': ['./data/**/*'],
+    // pnpm의 실제 경로뿐 아니라 이미지 렌더러가 읽는 경로에도 WOFF 파일을 포함한다.
+    '/**/opengraph-image': [
+      './node_modules/pretendard/dist/web/static/woff/Pretendard-Bold.woff',
+      './node_modules/@fontsource/fraunces/files/fraunces-latin-700-normal.woff',
+    ],
   },
   // better-sqlite3 native 모듈을 위한 설정
   serverExternalPackages: ['better-sqlite3'],

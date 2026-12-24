@@ -2,7 +2,7 @@ import { getSectorDetail } from '@/lib/sector-server'
 import { renderOgImage, OG_SIZE, OG_CONTENT_TYPE } from '@/lib/og-image'
 
 export const runtime = 'nodejs'
-export const alt = '섹터 대표 종목'
+export const alt = 'Sector King — 섹터별 추적 종목 수와 시가총액 상위 종목'
 export const size = OG_SIZE
 export const contentType = OG_CONTENT_TYPE
 

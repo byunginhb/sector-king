@@ -1,3 +1,4 @@
+import { homeImage } from '@/lib/og-metadata'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { GuideArticle } from '@/components/guide/guide-article'
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     '섹터별 시가총액 변화로 시장의 자금 흐름을 읽는 순서 — 기간 고르기, 방향과 폭 보기, 상위 기여 종목 확인, 흔한 오독 피하기. 섹터킹 자금 흐름 화면 사용법.',
   alternates: { canonical: `${BASE_URL}/guide/${SLUG}` },
   openGraph: {
+    images: [homeImage],
     title: `${TITLE} | Sector King`,
     description: LEAD,
     url: `${BASE_URL}/guide/${SLUG}`,

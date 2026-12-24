@@ -1,3 +1,4 @@
+import { homeImage } from "@/lib/og-metadata";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { GlobalTopBar } from "@/components/layout/global-top-bar";
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
   description,
   alternates: { canonical: `${baseUrl}/weekly-match` },
   robots: { index: false, follow: true },
-  openGraph: { title, description, url: `${baseUrl}/weekly-match` },
+  openGraph: { images: [homeImage], title, description, url: `${baseUrl}/weekly-match` },
 };
 
 export default function WeeklyMatchPage() {
